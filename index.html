@@ -91,7 +91,7 @@ h2{font-size:24px}h3{font-size:19px}
     <button id="looseBtn">Loose / unknown item</button>
   </div>
   <div class="card small">
-    <button id="sortToggle" class="switch" role="switch" aria-checked="false" style="margin-bottom:10px"><span><b>Sort mode</b><br><span class="mute">On: scanning shows where an item goes without counting it twice. Already counted → shows its pile. In the Unknown pile but now matched → moves it to its pile.</span></span><i></i></button>
+    <button id="sortToggle" class="switch" role="switch" aria-checked="false" style="margin-bottom:10px"><span><b>Sort mode — "Where does this go?"</b><br><span class="mute">On: any scan just shows the pile. Nothing is counted unless you tap Count it. Unknown-pile items that now match move to their pile.</span></span><i></i></button>
     <button id="skipToggle" class="switch" role="switch" aria-checked="true" style="margin-bottom:10px"><span><b>Unknown mode: skip SKU prompt</b><br><span class="mute">On: a barcode with no match goes straight to the Unknown pile and scanning carries on.</span></span><i></i></button>
     <div class="row" style="justify-content:space-between"><span><b>Unknown items go to:</b></span>
       <div class="seg" style="flex:0 0 auto;min-width:180px"><button id="unkHD" aria-pressed="true">HD</button><button id="unkMEN" aria-pressed="false">MEN</button></div></div>
@@ -198,7 +198,7 @@ h2{font-size:24px}h3{font-size:19px}
     <p><b>Camera:</b> works in the installed app or any https:// page in Chrome on Android (built-in barcode reader). On iPhone and other browsers without that reader, the app uses its own simpler reader for UPC-A/EAN-13: hold the barcode level and filling most of the box. If the camera won't start at all (common when the file is opened straight from Downloads/Files), type codes — manual entry always works.</p>
     <p><b>Flow:</b> each scan counts immediately on the oldest receipt line with quantity left and shows the pile. Use Switch pile on the result screen to move the count. A barcode with no match asks for the SKU on the label, or lets you search for the receipt line; once you answer, that barcode matches by itself next time. Fee and return lines (Qty −1) are never used as piles.</p>
     <p>Everything stays on this device (browser storage). No accounts, no tracking.</p>
-    <p class="mute">App version 3 · 2026-12-13</p>
+    <p class="mute">App version 3.1 · 2026-12-13</p>
   </div>
   <div class="card"><h3>Reset</h3><button id="resetBtn" class="dang" style="width:100%">Erase all progress…</button></div>
 </section>
@@ -517,7 +517,10 @@ const Core = (() => {
         if (r && r.kind==='full') return {kind:'over', cands:r.cands, via:[], act:null, entry:u, stay:true};
         return {kind:'unknown', act:null, entry:u, code:raw, stay:true}; } }
     const {cands, via} = findCandidates(state, raw);
-    if (opts.sortMode && !opts.countAnother){ const counted = cands.filter(r => qf(r) > 0); if (counted.length) return {kind:'verify', row:counted[0], cands, counted, via, act:null, code:raw}; }
+    // Sort mode is a "where does this go?" check: it never counts on its own (only "Count it" / "Count another" do)
+    if (opts.sortMode && !opts.countAnother){ const counted = cands.filter(r => qf(r) > 0); if (counted.length) return {kind:'verify', row:counted[0], cands, counted, via, act:null, code:raw};
+      if (cands.length) return {kind:'lookup', row:pickDefault(cands) || cands[0], cands, counted:[], via, act:null, code:raw};
+      return {kind:'lookup-unknown', act:null, code:raw}; }
     if (cands.length){ const pick = pickDefault(cands);
       if (pick){ const act = countOn(state, pick.id, raw, null); return {kind:'match', row:pick, cands, via, act}; }
       const {act, entry, repeat} = logUnknown(state, {store:storePrefix(cands[0].Store), upc:digits(raw)&&!via.includes('sku')?raw:'', sku:via.includes('sku')?raw:'', desc:cands[0]['Item Description'], reason:'OVERAGE', time:opts.time});
@@ -778,7 +781,7 @@ function renderStats(){ let found=0, left=0; S.rows.forEach(r => { if (!Core.isI
   $('#skipToggle').setAttribute('aria-checked', !!S.settings.skipSku);
   if (S.unknowns.length < 600) Core.markResolved(S); const ready = S.unknowns.filter(u => u.resolved).reduce((n,u)=>n+(u.qty||1),0); const sb = $('#sortBar');
   $('#sortToggle').setAttribute('aria-checked', !!S.sortMode);
-  sb.classList.toggle('hidden', !S.sortMode && !ready); sb.innerHTML = S.sortMode ? `<b>SORT MODE</b> — counted items just show their pile (no double count)${ready?`; ${ready} item(s) in the Unknown pile now match and will move to their pile`:''}. <u>Tap to stop.</u>` : `<b>${ready} item(s) in the Unknown pile now match receipts.</b> Tap to turn on Sort mode and scan the Unknown pile.`;
+  sb.classList.toggle('hidden', !S.sortMode && !ready); sb.innerHTML = S.sortMode ? `<b>SORT MODE — WHERE DOES THIS GO?</b> Scans show the pile and count nothing${ready?`; ${ready} item(s) in the Unknown pile now match and will move to their pile`:''}. <u>Tap to stop.</u>` : `<b>${ready} item(s) in the Unknown pile now match receipts.</b> Tap to turn on Sort mode and scan the Unknown pile.`;
   sb.style.background = S.sortMode ? '#0b4f9c' : '#2a0f4a'; sb.style.borderColor = S.sortMode ? '#40a9ff' : '#b388ff';
   const ub = $('#unsavedBar'); const real = S.src && S.rows.some(r => !isSampleRow(r)); ub.classList.toggle('hidden', !(real && S.unsaved));
   if (real && S.unsaved) ub.textContent = S.unsaved + ' change(s) not yet saved to ' + (S.src.name||'your spreadsheet') + ' — tap to save';
@@ -795,39 +798,46 @@ let cur = null, resTimer = null, resOpen = false, lastClose = 0;
 const money2 = n => '$' + (Math.round(n*100)/100).toFixed(2);
 function fitPile(){ const el = $('#resPile'); el.style.fontSize = '100px'; const w = el.clientWidth; const span = el.firstChild; if (!span) return;
   const sw = span.getBoundingClientRect().width || 1; const size = Math.max(28, Math.min(100*w/sw*0.95, window.innerHeight*0.27)); el.style.fontSize = size+'px'; }
-function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':r.kind==='verify'?'verify':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
-  const row = r.kind==='match' ? S.rows.find(x=>x.id===r.act.rowId) : r.kind==='verify' ? S.rows.find(x=>x.id===r.row.id) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
+function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':(r.kind==='verify'||r.kind==='lookup')?'verify':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
+  const row = r.kind==='match' ? S.rows.find(x=>x.id===r.act.rowId) : (r.kind==='verify'||r.kind==='lookup') ? S.rows.find(x=>x.id===r.row.id) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
   $('#resAlt').classList.add('hidden'); $('#resAlt').innerHTML='';
-  if (row){ $('#resKind').textContent = r.kind==='verify' ? 'ALREADY COUNTED — GOES IN' : r.fromUnknown ? 'FROM UNKNOWN PILE → MOVE TO' : r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
+  if (row){ $('#resKind').textContent = r.kind==='verify' ? 'ALREADY COUNTED — GOES IN' : r.kind==='lookup' ? 'GOES IN · NOT COUNTED' : r.fromUnknown ? 'FROM UNKNOWN PILE → MOVE TO' : r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
     $('#resPile').innerHTML = '<span>'+esc(pn(row['Pile Code']) || row['Pile Code'])+'</span>'; $('#resFull').textContent = pn(row['Pile Code']) ? row['Pile Code'] : '';
     $('#resSub').textContent = row.Store + ' · ' + row['Purchase Date'];
     $('#resCount').textContent = Core.qf(row) + ' of ' + Core.qp(row);
     $('#resItem').textContent = row['Item Description'];
     $('#resMeta').innerHTML = esc('Receipt ' + row['Receipt/Order #'] + ' · paid ' + money2(Core.money(row['Unit Price'])) + ' ea' + (row.UPC?' · UPC '+row.UPC:'') + (row.SKU?' · SKU '+row.SKU:''));
     const others = r.cands.filter(c => c.id!==row.id); const skipped = r.cands.filter(c => c.id!==row.id && Core.sortDate(c['Purchase Date']) < Core.sortDate(row['Purchase Date']));
-    const otherCounted = r.kind==='verify' ? r.counted.filter(c => c.id!==row.id) : [];
-    $('#resMsg').textContent = r.kind==='verify' ? 'Not counted again.' + (otherCounted.length ? ' Also counted on ' + otherCounted.map(c => pileLbl(c['Pile Code']) + ' (' + Core.qf(c) + ')').join(', ') + '.' : '') + (Core.rem(row)>0 || r.cands.some(c=>Core.rem(c)>0) ? ' If this is another one, tap Count another.' : '') : r.fromUnknown ? (r.left ? r.left + ' more of this barcode still in the Unknown pile.' : 'Last one of this barcode — it is off the unknown list.') : r.via && r.via.includes('sku-learned') ? 'Barcode ' + r.act.code + ' now linked to SKU ' + row.SKU + ' — next scan matches directly.' : others.length ? (others.length+1)+' receipts have this item — counted on the oldest with qty left'+(skipped.length?' ('+skipped.length+' older full)':'')+'.' : '';
+    const alsoOn = r.cands.filter(c => c.id!==row.id).map(c => (pn(c['Pile Code'])||c['Pile Code']) + ' (' + Core.fmtQ(Core.qf(c)) + ' of ' + Core.fmtQ(Core.qp(c)) + ')');
+    const alsoTxt = alsoOn.length ? ' ⚠ Also on ' + (alsoOn.length===1?'another receipt':alsoOn.length+' other receipts') + ': ' + alsoOn.join(', ') + '.' : '';
+    $('#resMsg').textContent = r.kind==='lookup' ? 'Checking only — not counted.' + (alsoOn.length ? ' Showing the oldest receipt with qty left.' : '') + alsoTxt + ' Tap Count it to add it.' :
+      r.kind==='verify' ? 'Not counted again.' + alsoTxt + (r.cands.some(c=>Core.rem(c)>0) ? ' If this is another one, tap Count another.' : '') : r.fromUnknown ? (r.left ? r.left + ' more of this barcode still in the Unknown pile.' : 'Last one of this barcode — it is off the unknown list.') : r.via && r.via.includes('sku-learned') ? 'Barcode ' + r.act.code + ' now linked to SKU ' + row.SKU + ' — next scan matches directly.' : others.length ? (others.length+1)+' receipts have this item — counted on the oldest with qty left'+(skipped.length?' ('+skipped.length+' older full)':'')+'.' : '';
+  } else if (r.kind==='lookup-unknown'){ const st = S.settings.unkStore; $('#resKind').textContent = 'NO RECEIPT MATCH';
+    $('#resPile').innerHTML = '<span>UNKNOWN</span>'; $('#resFull').textContent = st + '-UNKNOWN pile · ' + (st==='MEN' ? 'Menards' : 'Home Depot');
+    $('#resSub').textContent = 'Barcode ' + r.code; $('#resCount').textContent = ''; $('#resItem').textContent = ''; $('#resMeta').textContent = '';
+    $('#resMsg').textContent = 'Never scanned before and not on any receipt line. Not logged yet — tap Log it so it goes on the list for Tarder.';
   } else if (u){ $('#resKind').textContent = r.kind==='over' ? 'OVER QUANTITY' : 'UNKNOWN';
     $('#resPile').innerHTML = '<span>'+(r.kind==='over' ? 'OVER' : 'UNKNOWN')+'</span>'; $('#resFull').textContent = u.pile + ' pile · ' + (u.store==='MEN' ? 'Menards' : 'Home Depot');
     $('#resSub').textContent = r.kind==='over' ? 'All '+r.cands.length+' receipt line(s) already full' : 'No receipt line matches';
     $('#resCount').textContent = r.kind==='over' ? r.cands.reduce((s,c)=>s+Core.qf(c),0)+' of '+r.cands.reduce((s,c)=>s+Core.qp(c),0) : '×' + (u.qty||1) + ' in pile';
     $('#resItem').textContent = u.desc || (u.upc ? 'UPC ' + u.upc : u.sku ? 'Code ' + u.sku : 'Loose item');
-    $('#resMeta').textContent = (u.upc&&u.desc?'UPC '+u.upc:'') + (u.note?' · '+u.note:'');
-    $('#resMsg').textContent = r.stay && r.kind==='unknown' ? 'Still no receipt match — leave it in the Unknown pile (not counted again).' : r.stay ? 'Every receipt line for this item is full — leave it in the Unknown pile.' : r.kind==='over' ? 'Not added to any receipt count. Logged to the overage list instead.' : r.repeat ? 'Same barcode as before — now ' + (u.qty||1) + ' of these in the Unknown pile.' : 'Logged to the unknown list. Switch store below if needed.';
+    $('#resMeta').textContent = ((u.upc||u.sku) ? 'Barcode ' + (u.upc||u.sku) : '') + (u.note?' · '+u.note:'');
+    $('#resMsg').textContent = r.stay && r.kind==='unknown' ? 'Not resolved yet — awaiting Tarder. Leave it in the Unknown pile (not counted again).' : r.stay ? 'Every receipt line for this item is full — leave it in the Unknown pile.' : r.kind==='over' ? 'Not added to any receipt count. Logged to the overage list instead.' : r.repeat ? 'Same barcode as before — now ' + (u.qty||1) + ' of these in the Unknown pile.' : 'Logged to the unknown list. Switch store below if needed.';
   }
   const B = [];
-  if (row && r.kind==='verify'){ const rf = receiptForRow(row); const canMore = r.cands.some(c => Core.rem(c)>0);
-    B.push(`<button class="pri" data-a="another" ${canMore?'':'disabled'}>${canMore?'Count another':'All lines full — nothing more to count'}</button>`, `<button data-a="view" ${rf?'':'disabled'}>View receipt</button>`, `<button data-a="label">Print pile label</button>`, `<button data-a="next" class="wide">Scan next</button>`);
+  if (row && (r.kind==='verify'||r.kind==='lookup')){ const rf = receiptForRow(row); const canMore = r.cands.some(c => Core.rem(c)>0); const lbl = r.kind==='lookup' ? 'Count it' : 'Count another';
+    B.push(`<button class="pri" data-a="another" ${canMore?'':'disabled'}>${canMore?lbl:'All lines full — nothing more to count'}</button>`, `<button data-a="view" ${rf?'':'disabled'}>View receipt</button>`, `<button data-a="label">Print pile label</button>`, `<button data-a="next" class="wide">Scan next</button>`);
   } else if (row){ const rf = receiptForRow(row); const others = r.cands.filter(c=>c.id!==row.id);
     B.push(`<button class="pri" data-a="view" ${rf?'':'disabled'}>${rf?'View receipt':'No receipt file attached'}</button>`);
     if (others.length) B.push(`<button data-a="switch">Switch pile (${others.length})</button>`);
     B.push(`<button data-a="undo">Undo</button>`, `<button data-a="adjust">Adjust qty</button>`, `<button data-a="print" ${rf?'':'disabled'}>Print receipt</button>`, `<button data-a="label">Print pile label</button>`, `<button data-a="next" class="wide">Scan next</button>`);
+  } else if (r.kind==='lookup-unknown'){ B.push(`<button class="pri" data-a="logunk">Log it to ${S.settings.unkStore}-UNKNOWN</button>`, `<button data-a="logother">Log to ${S.settings.unkStore==='MEN'?'HD':'MEN'}-UNKNOWN instead</button>`, `<button data-a="next">Scan next</button>`);
   } else { B.push(`<button data-a="hd">HD-UNKNOWN</button>`, `<button data-a="men">MEN-UNKNOWN</button>`, `<button data-a="note">Add note / name</button>`, `<button data-a="undo" ${r.act?'':'disabled'}>Undo</button>`, `<button data-a="next" class="pri">Scan next</button>`); }
   $('#resBtns').innerHTML = B.join('');
   $('#resBtns button[data-a=hd]')?.style.setProperty('outline', u&&u.store==='HD'?'4px solid #fff':'none');
   $('#resBtns button[data-a=men]')?.style.setProperty('outline', u&&u.store==='MEN'?'4px solid #fff':'none');
   requestAnimationFrame(fitPile);
-  startResTimer(r.kind==='match' || (r.kind==='unknown' && S.settings.skipSku) ? S.settings.delay : Math.max(3, S.settings.delay*2));
+  startResTimer(r.kind==='match' || r.kind==='verify' || r.kind==='lookup' || (r.kind==='unknown' && S.settings.skipSku) ? S.settings.delay : Math.max(3, S.settings.delay*2));
   renderStats(); }
 function startResTimer(sec){ clearTimeout(resTimer); const bar = $('#resTimer i'); $('#resTimer').classList.remove('hidden');
   bar.style.transition='none'; bar.style.transform='scaleX(1)'; void bar.offsetWidth; bar.style.transition='transform '+sec+'s linear'; bar.style.transform='scaleX(0)';
@@ -837,6 +847,8 @@ function closeResult(){ clearTimeout(resTimer); $('#res').classList.add('hidden'
 $('#res').addEventListener('click', e => { const b = e.target.closest('button'); if (!b){ if (!e.target.closest('#resAlt')) closeResult(); return; } holdResult(); onResBtn(b.dataset.a, b.dataset.id); });
 function onResBtn(a, id){ const r = cur; if (!r) return; const row = r.act && r.act.rowId ? S.rows.find(x=>x.id===r.act.rowId) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
   if (a==='next') return closeResult();
+  if (a==='logunk' || a==='logother'){ const st = a==='logunk' ? S.settings.unkStore : (S.settings.unkStore==='MEN'?'HD':'MEN');
+    const nr = Core.scan(S, r.code, {time:nowStamp(), skuPrompt:false, unkStore:st}); if (nr){ save(); fx('unknown'); showResult(nr); holdResult(); } return; }
   if (a==='another'){ const nr = Core.scan(S, r.code || row.UPC || row.SKU, {time:nowStamp(), skuPrompt:false, sortMode:true, countAnother:true}); if (nr){ save(); fx(nr.kind==='match'?'match':'over'); showResult(nr); holdResult(); } return; }
   if (a==='undo'){ Core.undo(S, r.act); save(); closeResult(); toast('Undone'); return; }
   if (a==='view') return openReceipt(row);
@@ -860,7 +872,7 @@ function handleCode(code, manual){
   if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
   const r = Core.scan(S, code, {time:nowStamp(), skuPrompt:!S.settings.skipSku, sortMode:!!S.sortMode}); if (!r) return; if (r.act) save(); else save(true);
   if (r.kind==='needsku'){ fx('needsku'); openSkuPrompt(r.code); return; }
-  fx(r.kind==='match'?'match':r.kind==='verify'?'verify':r.kind==='over'?'over':'unknown'); showResult(r); }
+  fx(r.kind==='match'?'match':(r.kind==='verify'||r.kind==='lookup')?'verify':r.kind==='over'?'over':'unknown'); showResult(r); }
 $('#manualForm').addEventListener('submit', e => { e.preventDefault(); unlockAudio(); const v = $('#manualCode').value.trim(); if (!v) return; $('#manualCode').value=''; $('#manualCode').blur(); handleCode(v, true); });
 $('#undoLastBtn').onclick = () => { const a = S.actions[S.actions.length-1]; if (!a) return toast('Nothing to undo'); Core.undo(S, a); save(); renderStats(); toast('Undid last scan'); };
 $('#looseBtn').onclick = () => { unlockAudio(); sheet(`<h3>Loose / unknown item</h3>

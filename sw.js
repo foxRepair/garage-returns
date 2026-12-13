@@ -1,6 +1,6 @@
 // Garage Returns Scanner service worker: offline app shell + receive shared files.
 // Bump VERSION on every release so installed copies pick up the new app.
-const VERSION = 'returns-v3';
+const VERSION = 'returns-v3-1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'share-inbox').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
