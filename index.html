@@ -72,11 +72,11 @@ h2{font-size:24px}h3{font-size:19px}
 <section id="v-scan" class="wrap" data-view>
   <button id="sortBar" class="hidden" style="width:100%;margin-bottom:10px;background:#2a0f4a;border-color:#b388ff;color:#e6d9ff;text-align:left"></button>
   <button id="unsavedBar" class="hidden" style="width:100%;margin-bottom:10px;background:#2b1d00;border-color:var(--warn);color:#ffd08a;text-align:left"></button>
-  <div id="vidBox">
+  <div id="vidHome"><div id="vidBox">
     <video id="vid" playsinline muted></video>
     <div id="reticle" class="hidden"></div>
     <div id="camMsg"><span>Camera off. Tap <b>Start camera</b> — it then scans continuously, no tapping per item.</span></div>
-  </div>
+  </div></div>
   <div class="row" style="margin-top:10px">
     <button id="camBtn" class="pri" style="flex:2">Start camera</button>
     <button id="torchBtn" class="hidden">Torch</button>
@@ -103,6 +103,9 @@ h2{font-size:24px}h3{font-size:19px}
 <style>
 .pile{display:block}
 .pile .pc{font-size:44px;font-weight:900;line-height:1;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.pile{position:relative}.pbadge{position:absolute;top:12px;right:12px;min-width:52px;height:52px;border-radius:26px;background:var(--ok);color:#000;font-weight:900;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0 10px}
+.pbadge.zero{background:var(--panel2);color:var(--mute);border:1px solid var(--line)}
+.pgroup{margin:16px 0 4px;font-weight:800;color:var(--mute)}
 .pile .pf{font-size:18px;font-weight:800;margin:2px 0 4px;font-variant-numeric:tabular-nums}
 .pile .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pile .acts button{flex:1 1 140px;min-height:48px}
@@ -132,6 +135,7 @@ h2{font-size:24px}h3{font-size:19px}
   <div class="row" style="margin-top:8px">
     <select id="itemFilter" aria-label="Filter"><option value="all">All lines</option><option value="missing">Still missing</option><option value="found">Has found</option><option value="nocode">No UPC yet (barcode can't match)</option><option value="other">Fees &amp; return lines (ignored)</option></select>
   </div>
+  <button id="itemVerify" class="pri hidden" style="width:100%;margin-top:8px"></button>
   <p id="itemCount" class="small mute"></p>
   <div id="itemList"></div>
 </section>
@@ -190,7 +194,7 @@ h2{font-size:24px}h3{font-size:19px}
     <label class="row small" style="gap:8px"><input type="checkbox" id="setSound" style="width:28px;min-height:28px;flex:none"> Sounds</label>
     <label class="row small" style="gap:8px"><input type="checkbox" id="setVib" style="width:28px;min-height:28px;flex:none"> Vibration (Android)</label>
     <label class="row small" style="gap:8px"><input type="checkbox" id="setSkip" style="width:28px;min-height:28px;flex:none"> Unknown mode: skip SKU prompt (unmatched barcodes go straight to the Unknown pile)</label>
-    <label class="small">Auto-return after a match (seconds)<input id="setDelay" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
+    <label class="small">Result stays on screen in normal mode (seconds). Sort mode and Verify scan keep it until you tap Next or scan the next item.<input id="setDelay" type="number" min="2" max="30" step="0.5" inputmode="decimal"></label>
     <label class="small">Same barcode must leave view for (seconds) before it counts again<input id="setGap" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
   </div>
   <div class="card small">
@@ -198,7 +202,7 @@ h2{font-size:24px}h3{font-size:19px}
     <p><b>Camera:</b> works in the installed app or any https:// page in Chrome on Android (built-in barcode reader). On iPhone and other browsers without that reader, the app uses its own simpler reader for UPC-A/EAN-13: hold the barcode level and filling most of the box. If the camera won't start at all (common when the file is opened straight from Downloads/Files), type codes — manual entry always works.</p>
     <p><b>Flow:</b> each scan counts immediately on the oldest receipt line with quantity left and shows the pile. Use Switch pile on the result screen to move the count. A barcode with no match asks for the SKU on the label, or lets you search for the receipt line; once you answer, that barcode matches by itself next time. Fee and return lines (Qty −1) are never used as piles.</p>
     <p>Everything stays on this device (browser storage). No accounts, no tracking.</p>
-    <p class="mute">App version 3.1 · 2026-12-13</p>
+    <p class="mute">App version 3.2 · 2026-12-13</p>
   </div>
   <div class="card"><h3>Reset</h3><button id="resetBtn" class="dang" style="width:100%">Erase all progress…</button></div>
 </section>
@@ -210,6 +214,26 @@ h2{font-size:24px}h3{font-size:19px}
   <button data-tab="receipts" aria-selected="false">Receipts</button>
   <button data-tab="data" aria-selected="false">Data<span class="badge hidden" data-badge></span></button>
 </nav>
+
+<!-- VERIFY SCAN OVERLAY -->
+<style>
+#vfy{position:fixed;inset:0;z-index:45;background:#000;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));overflow-y:auto}
+#vfyHead{display:flex;gap:10px;align-items:center}
+#vfyHead h2{flex:1;margin:0;font-size:24px}
+#vfyScope{background:#0b4f9c;border-radius:14px;padding:10px 12px;margin:8px 0;font-weight:700}
+#vfyScope b{font-size:30px;display:block;line-height:1.1}
+#vfySlot #vidBox{max-height:46vh}
+#vFab{position:fixed;right:14px;bottom:calc(90px + env(safe-area-inset-bottom));z-index:21;min-height:64px;border-radius:32px;padding:0 22px;background:#0b4f9c;border-color:#40a9ff;color:#fff;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
+</style>
+<div id="vfy" class="hidden" role="dialog">
+  <div id="vfyHead"><h2>Verify scan</h2><button id="vfyClose" class="pri">Done</button></div>
+  <div id="vfyScope"></div>
+  <div id="vfySlot"></div>
+  <form id="vfyForm" autocomplete="off" style="display:flex;gap:8px;margin-top:10px"><input id="vfyCode" inputmode="numeric" placeholder="Or type UPC / SKU" style="flex:1;font-size:22px"><button class="pri" style="flex:none;min-width:90px">Check</button></form>
+  <div class="row" style="margin-top:10px"><button id="vfyTorch" class="hidden">Torch</button><button id="vfyCam">Start camera</button></div>
+  <p class="small mute">Nothing is counted unless you tap Count it or Move on the result. The result stays up until you tap Next or scan the next item.</p>
+</div>
+<button id="vFab" class="hidden">⌖ Verify scan</button>
 
 <!-- RESULT OVERLAY -->
 <style>
@@ -364,7 +388,7 @@ const Core = (() => {
   const isNoCode = r => isItem(r) && !digits(r.UPC) && !normSKU(r.SKU);
   const linkable = state => state.rows.filter(r => isItem(r) && !digits(r.UPC));
 
-  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:1.5, gap:1.5, xlSafe:false, skipSku:true}, sortMode:false, pileNums:{}}; }
+  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:4, gap:1.5, xlSafe:false, skipSku:true, holdV32:true}, sortMode:false, pileNums:{}}; }
   // ----- short pile numbers: H-1, H-2… / M-1, M-2… in purchase-date order; once given, never changed -----
   const pileStore = code => /^MEN/i.test(String(code||'')) ? 'M' : 'H';
   const pileNo = (state, code) => { if (/-UNKNOWN$/i.test(String(code||''))) return pileStore(code) + '-UNK'; return (state.pileNums||{})[code] || ''; };
@@ -689,7 +713,12 @@ const Core = (() => {
     const rr = runs.slice().reverse(); const darkFirstR = ((runs.length-1)%2===0) ? darkFirst : !darkFirst;
     return tryRuns(rr, darkFirstR); }
 
-  return {pileNo, assignPileNums, pileStore, UNK_COLS, exportUnknownsCSV, sortFromUnknown, unknownFor, markResolved, mergeInto, rowKey, COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
+  // Verify: where does this code belong? Never changes anything. pile = optional pile code to check against.
+  function verifyCode(state, code, pile){ const raw = unwrapXL(code).trim(); const u = unknownFor(state, raw); const {cands} = findCandidates(state, raw);
+    const counted = cands.filter(r => qf(r) > 0); const target = counted[0] || pickDefault(cands) || cands[0] || null;
+    const inPile = pile ? (cands.find(c => c['Pile Code']===pile) || null) : null;
+    return {kind:'vcheck', code:raw, cands, counted, target, inPile, pile:pile||null, unk:u, act:null}; }
+  return {verifyCode, pileNo, assignPileNums, pileStore, UNK_COLS, exportUnknownsCSV, sortFromUnknown, unknownFor, markResolved, mergeInto, rowKey, COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
 })();
 </script>
 
@@ -708,7 +737,7 @@ Menards,MEN-20250420-02,2025-04-20,SAMPLE-R4,Sample LED shop light (SKU only),,1
 `;
 
 function save(keepClean){ if (!keepClean) S.unsaved = (S.unsaved||0) + 1; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ storageOK=false; showStoreBanner('Browser storage is unavailable or full — progress will NOT survive closing this tab. Export the CSV often.'); } }
-function load(){ try { const t = localStorage.getItem(KEY); if (t){ const o = JSON.parse(t); S = Object.assign(Core.newState(), o); S.settings = Object.assign(Core.newState().settings, o.settings||{}); return true; } } catch(e){ storageOK=false; } return false; }
+function load(){ try { const t = localStorage.getItem(KEY); if (t){ const o = JSON.parse(t); S = Object.assign(Core.newState(), o); S.settings = Object.assign(Core.newState().settings, o.settings||{}); if (!(o.settings||{}).holdV32){ S.settings.delay = Math.max(4, S.settings.delay||0); S.settings.holdV32 = true; } return true; } } catch(e){ storageOK=false; } return false; }
 function showStoreBanner(t){ const b=$('#storeBanner'); b.textContent=t; b.classList.remove('hidden'); }
 const pn = c => Core.pileNo(S, c);
 const pileLbl = c => { const n = pn(c); return n ? n + ' · ' + c : c; };
@@ -773,8 +802,8 @@ function makeSampleReceipt(rows){ return new Promise(res => { const c = document
 // ---------- views ----------
 let view = 'scan';
 function go(v){ view = v; $$('[data-view]').forEach(s => s.classList.toggle('hidden', s.id !== 'v-'+v)); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab===v));
-  if (v==='piles') renderPiles(); if (v==='items') renderItems(); if (v==='receipts') renderReceipts(); if (v==='data') renderData(); if (v==='scan') renderStats(); window.scrollTo(0,0); }
-$$('#tabs button').forEach(b => b.onclick = () => go(b.dataset.tab));
+  fabSync(); if (v==='piles') renderPiles(); if (v==='items') renderItems(); if (v==='receipts') renderReceipts(); if (v==='data') renderData(); if (v==='scan') renderStats(); window.scrollTo(0,0); }
+$$('#tabs button').forEach(b => b.onclick = () => { if (vctx) closeVerify(); go(b.dataset.tab); });
 
 function renderStats(){ let found=0, left=0; S.rows.forEach(r => { if (!Core.isItem(r)) return; found+=Math.min(Core.qf(r),Core.qp(r)); if (Core.rem(r)>0) left++; }); found=Core.fmtQ(found);
   const unk = S.unknowns.reduce((n,u)=>n+(u.qty||1),0); $$('[data-badge]').forEach(b => { b.textContent = unk>999?'999+':unk; b.classList.toggle('hidden', !unk); });
@@ -794,11 +823,37 @@ $('#unkHD').onclick = () => { S.settings.unkStore='HD'; save(); renderStats(); }
 $('#unkMEN').onclick = () => { S.settings.unkStore='MEN'; save(); renderStats(); };
 
 // ---------- result screen ----------
-let cur = null, resTimer = null, resOpen = false, lastClose = 0;
+let cur = null, resTimer = null, resOpen = false, lastClose = 0, resShownAt = 0, shownCode = '', vctx = null;
 const money2 = n => '$' + (Math.round(n*100)/100).toFixed(2);
 function fitPile(){ const el = $('#resPile'); el.style.fontSize = '100px'; const w = el.clientWidth; const span = el.firstChild; if (!span) return;
   const sw = span.getBoundingClientRect().width || 1; const size = Math.max(28, Math.min(100*w/sw*0.95, window.innerHeight*0.27)); el.style.fontSize = size+'px'; }
-function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':(r.kind==='verify'||r.kind==='lookup')?'verify':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
+function showCheck(r){ cur = r; resOpen = true; const ov = $('#res'); const P = r.pile; const t = r.target; const u = r.unk;
+  const yes = P && r.inPile, no = P && !r.inPile;
+  ov.className = 'k-' + (yes ? 'match' : no ? 'unknown' : t ? 'verify' : 'unknown'); ov.classList.remove('hidden');
+  $('#resAlt').classList.add('hidden'); $('#resAlt').innerHTML='';
+  const line = yes ? r.inPile : t; const pc = line ? line['Pile Code'] : null;
+  $('#resKind').textContent = yes ? 'YES — BELONGS IN THIS PILE' : no ? (t ? 'NO — NOT ' + (pn(P)||P) + ' · GOES IN' : 'NO — NOT ' + (pn(P)||P)) : t ? (r.counted.length ? 'GOES IN · ALREADY COUNTED' : 'GOES IN · NOT COUNTED') : 'NO RECEIPT MATCH';
+  if (line){ $('#resPile').innerHTML = '<span>'+esc(pn(pc)||pc)+'</span>'; $('#resFull').textContent = pn(pc) ? pc : '';
+    $('#resSub').textContent = line.Store + ' · ' + line['Purchase Date']; $('#resCount').textContent = Core.fmtQ(Core.qf(line)) + ' of ' + Core.fmtQ(Core.qp(line)) + ' found';
+    $('#resItem').textContent = line['Item Description']; $('#resMeta').textContent = 'Receipt ' + line['Receipt/Order #'] + ' · barcode ' + r.code; }
+  else { const st = u ? u.store : S.settings.unkStore; $('#resPile').innerHTML = '<span>UNKNOWN</span>'; $('#resFull').textContent = st + '-UNKNOWN pile · ' + (st==='MEN'?'Menards':'Home Depot');
+    $('#resSub').textContent = 'Barcode ' + r.code; $('#resCount').textContent = u ? '×' + (u.qty||1) + ' in Unknown pile' : ''; $('#resItem').textContent = u && u.desc || ''; $('#resMeta').textContent = ''; }
+  const others = r.cands.filter(c => c !== line).map(c => (pn(c['Pile Code'])||c['Pile Code']) + ' (' + Core.fmtQ(Core.qf(c)) + ' of ' + Core.fmtQ(Core.qp(c)) + ')');
+  const msg = [];
+  if (no && t) msg.push('This item is not on ' + (pn(P)||P) + ' (' + P + ').');
+  if (no && !t) msg.push('Not on any receipt line, so it does not go in ' + (pn(P)||P) + '.');
+  if (others.length) msg.push('⚠ Also on ' + (others.length===1 ? 'another receipt' : others.length + ' other receipts') + ': ' + others.join(', ') + '.');
+  if (u && u.resolved && line) msg.push('It is logged in the Unknown pile — tap Move from Unknown to count it here.');
+  if (u && !line) msg.push('Logged in the Unknown pile — awaiting Tarder.'); if (!u && !line) msg.push('Not logged anywhere yet.');
+  msg.push('Nothing was counted.'); $('#resMsg').textContent = msg.join(' ');
+  const B = []; const canMore = r.cands.some(c => Core.rem(c)>0);
+  if (line && u && u.resolved) B.push(`<button class="pri" data-a="vmove">Move from Unknown pile</button>`);
+  else if (line && canMore && !(no)) B.push(`<button class="pri" data-a="vcount">${r.counted.length ? 'Count another' : 'Count it'}</button>`);
+  if (!line && !u) B.push(`<button class="pri" data-a="logunk">Log it to ${S.settings.unkStore}-UNKNOWN</button>`, `<button data-a="logother">Log to ${S.settings.unkStore==='MEN'?'HD':'MEN'}-UNKNOWN</button>`);
+  if (line){ const rf = receiptForRow(line); B.push(`<button data-a="vview" ${rf?'':'disabled'}>View receipt</button>`); }
+  B.push(`<button data-a="next" class="wide">Next</button>`);
+  $('#resBtns').innerHTML = B.join(''); requestAnimationFrame(fitPile); resShownAt = Date.now(); holdResult(); }
+function showResult(r){ if (r.kind==='vcheck') return showCheck(r); cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':(r.kind==='verify'||r.kind==='lookup')?'verify':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
   const row = r.kind==='match' ? S.rows.find(x=>x.id===r.act.rowId) : (r.kind==='verify'||r.kind==='lookup') ? S.rows.find(x=>x.id===r.row.id) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
   $('#resAlt').classList.add('hidden'); $('#resAlt').innerHTML='';
   if (row){ $('#resKind').textContent = r.kind==='verify' ? 'ALREADY COUNTED — GOES IN' : r.kind==='lookup' ? 'GOES IN · NOT COUNTED' : r.fromUnknown ? 'FROM UNKNOWN PILE → MOVE TO' : r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
@@ -837,16 +892,21 @@ function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.classN
   $('#resBtns button[data-a=hd]')?.style.setProperty('outline', u&&u.store==='HD'?'4px solid #fff':'none');
   $('#resBtns button[data-a=men]')?.style.setProperty('outline', u&&u.store==='MEN'?'4px solid #fff':'none');
   requestAnimationFrame(fitPile);
-  startResTimer(r.kind==='match' || r.kind==='verify' || r.kind==='lookup' || (r.kind==='unknown' && S.settings.skipSku) ? S.settings.delay : Math.max(3, S.settings.delay*2));
+  resShownAt = Date.now();
+  if (S.sortMode || vctx) holdResult(); // sort / verify: stays until Next or the next scan
+  else startResTimer(r.kind==='over' ? S.settings.delay + 2 : S.settings.delay);
   renderStats(); }
 function startResTimer(sec){ clearTimeout(resTimer); const bar = $('#resTimer i'); $('#resTimer').classList.remove('hidden');
   bar.style.transition='none'; bar.style.transform='scaleX(1)'; void bar.offsetWidth; bar.style.transition='transform '+sec+'s linear'; bar.style.transform='scaleX(0)';
   resTimer = setTimeout(closeResult, sec*1000); }
 function holdResult(){ clearTimeout(resTimer); $('#resTimer').classList.add('hidden'); }
-function closeResult(){ clearTimeout(resTimer); $('#res').classList.add('hidden'); resOpen=false; cur=null; lastClose=Date.now(); renderStats(); if (view!=='scan') go(view); }
+function closeResult(quiet){ clearTimeout(resTimer); $('#res').classList.add('hidden'); resOpen=false; cur=null; lastClose=Date.now(); renderStats(); if (!quiet && view!=='scan' && !vctx) go(view); }
 $('#res').addEventListener('click', e => { const b = e.target.closest('button'); if (!b){ if (!e.target.closest('#resAlt')) closeResult(); return; } holdResult(); onResBtn(b.dataset.a, b.dataset.id); });
 function onResBtn(a, id){ const r = cur; if (!r) return; const row = r.act && r.act.rowId ? S.rows.find(x=>x.id===r.act.rowId) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
   if (a==='next') return closeResult();
+  if (a==='vcount'){ const nr = Core.scan(S, r.code, {time:nowStamp(), skuPrompt:false, sortMode:true, countAnother:true}); if (nr){ save(); fx(nr.kind==='match'?'match':'over'); showResult(nr); holdResult(); } return; }
+  if (a==='vmove'){ const nr = Core.sortFromUnknown(S, r.unk.id); if (nr && nr.kind==='match'){ save(); fx('match'); showResult(nr); holdResult(); } else toast('Every receipt line for it is full'); return; }
+  if (a==='vview'){ const line = r.inPile || r.target; return openReceipt(line); }
   if (a==='logunk' || a==='logother'){ const st = a==='logunk' ? S.settings.unkStore : (S.settings.unkStore==='MEN'?'HD':'MEN');
     const nr = Core.scan(S, r.code, {time:nowStamp(), skuPrompt:false, unkStore:st}); if (nr){ save(); fx('unknown'); showResult(nr); holdResult(); } return; }
   if (a==='another'){ const nr = Core.scan(S, r.code || row.UPC || row.SKU, {time:nowStamp(), skuPrompt:false, sortMode:true, countAnother:true}); if (nr){ save(); fx(nr.kind==='match'?'match':'over'); showResult(nr); holdResult(); } return; }
@@ -869,7 +929,9 @@ window.addEventListener('resize', () => resOpen && fitPile());
 // ---------- scan processing ----------
 const nowStamp = () => { const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); };
 function handleCode(code, manual){
-  if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
+  if (resOpen) closeResult(true);
+  if (!$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
+  if (vctx){ const r = Core.verifyCode(S, code, vctx.pile); fx(r.target ? (vctx.pile && !r.inPile ? 'over' : 'verify') : 'unknown'); showResult(r); return; }
   const r = Core.scan(S, code, {time:nowStamp(), skuPrompt:!S.settings.skipSku, sortMode:!!S.sortMode}); if (!r) return; if (r.act) save(); else save(true);
   if (r.kind==='needsku'){ fx('needsku'); openSkuPrompt(r.code); return; }
   fx(r.kind==='match'?'match':(r.kind==='verify'||r.kind==='lookup')?'verify':r.kind==='over'?'over':'unknown'); showResult(r); }
@@ -933,9 +995,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && cam
 // debounce: a code counts only if it was NOT seen in the last `gap` seconds (i.e. it left the view). Holding an item in frame never double-counts.
 function onDetected(code){ const t = Date.now(); const prev = cam.seen.get(code); cam.seen.set(code, t);
   if (cam.seen.size > 200) cam.seen.clear();
-  if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
-  if (t - lastClose < 400) return;
+  if (!$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden') || !$('#rv').classList.contains('hidden')) return;
   if (prev && t - prev < S.settings.gap*1000) return;
+  if (resOpen){ if (t - resShownAt < 700) return; closeResult(true); }
+  else if (t - lastClose < 400) return;
   handleCode(code, false); }
 function grabLines(){ const v = $('#vid'); const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return [];
   const sc = Math.min(1, 900/vw); const W = Math.round(vw*sc), H = Math.round(vh*sc); const c = cam.canvas; c.width=W; c.height=H; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(v,0,0,W,H);
@@ -975,19 +1038,37 @@ function printPile(pile){ const p = Core.pileSummary(S).piles.find(x=>x.pile===p
   <p style="font-size:13pt">Found so far: <b>${p.found} of ${p.bought}</b> units · est. value ${esc(money2(p.valFound))} · printed ${esc(nowStamp())}</p>
   <table><thead><tr><th>Item</th><th>UPC / SKU</th><th>Found</th><th>Unit $</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r['Item Description'])}</td><td>${esc(r.UPC)}${r.SKU?' / '+esc(r.SKU):''}</td><td>${Core.qf(r)} of ${Core.qp(r)}</td><td>${esc(money2(Core.money(r['Unit Price'])))}</td></tr>`).join('') || '<tr><td colspan="4">Nothing found yet</td></tr>'}</tbody></table>`); }
 
+// ---------- verify scan (open from anywhere) ----------
+function openVerify(pile){ unlockAudio(); vctx = {pile: pile||null, wasRunning: cam.running};
+  $('#vfySlot').appendChild($('#vidBox'));
+  $('#vfyScope').innerHTML = pile ? `Checking against <b>${esc(pn(pile)||pile)}</b>${esc(pn(pile)?pile:'')} — YES if the item belongs in this pile, NO + where it goes if not.` : `<b>Any pile</b>Scan anything to see which pile it goes in.`;
+  $('#vfy').classList.remove('hidden'); $('#vFab').classList.add('hidden'); vfyCamBtn();
+  if (!cam.running) startCam().then(vfyCamBtn); }
+function closeVerify(){ if (!vctx) return; if (resOpen) closeResult(true); const was = vctx.wasRunning; vctx = null;
+  $('#vidHome').appendChild($('#vidBox')); $('#vfy').classList.add('hidden'); if (!was) stopCam(); go(view); }
+function vfyCamBtn(){ $('#vfyCam').textContent = cam.running ? 'Stop camera' : 'Start camera'; $('#vfyTorch').classList.toggle('hidden', $('#torchBtn').classList.contains('hidden')); }
+$('#vfyClose').onclick = closeVerify;
+$('#vfyCam').onclick = async () => { if (cam.running) stopCam(); else await startCam(); vfyCamBtn(); };
+$('#vfyTorch').onclick = () => $('#torchBtn').click();
+$('#vfyForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#vfyCode').value.trim(); if (!v) return; $('#vfyCode').value=''; $('#vfyCode').blur(); handleCode(v, true); });
+$('#vFab').onclick = () => openVerify(null);
+function fabSync(){ $('#vFab').classList.toggle('hidden', view==='scan' || !!vctx || !S.rows.length); }
+
 // ---------- piles ----------
 function renderPiles(){ const {piles, unknown} = Core.pileSummary(S); const q = $('#pileSearch').value.trim().toLowerCase();
   let fb=0, tb=0, vf=0, vt=0; piles.forEach(p=>{ fb+=Math.min(p.found,p.bought); tb+=p.bought; vf+=p.valFound; vt+=p.valTotal; });
   $('#pileTotals').innerHTML = `<div><b>${piles.length}</b><span class="small mute">piles</span></div><div><b>${fb}/${tb}</b><span class="small mute">units found</span></div><div><b>${esc(money2(vf))}</b><span class="small mute">of ${esc(money2(vt))}</span></div>`;
   const show = piles.filter(p => !q || (pn(p.pile)+' '+p.pile+' '+p.store+' '+p.date).toLowerCase().includes(q.replace(/\s+/g,'')) || (p.pile+' '+p.store+' '+p.date).toLowerCase().includes(q));
-  show.sort((a,b) => { const x = /^([HM])-(\d+)$/.exec(pn(a.pile)||''), y = /^([HM])-(\d+)$/.exec(pn(b.pile)||''); return x && y ? (x[1].localeCompare(y[1]) || x[2]-y[2]) : 0; });
-  $('#pileList').innerHTML = show.map(p => { const pct = p.bought ? Math.round(100*Math.min(p.found,p.bought)/p.bought) : 0; const rf = receiptForName([...p.files][0], p.pile);
-    return `<div class="card pile"><div class="pc">${esc(pn(p.pile)||p.pile)}</div>${pn(p.pile)?`<div class="pf">${esc(p.pile)}</div>`:''}<div class="mute small">${esc(p.store)} · ${esc(p.date)} · receipt ${esc([...p.receipts].join(', '))} · ${p.lines} line(s)${p.skuOnly?` · <span class="tag sku">${p.skuOnly} SKU-only</span>`:''}${rf?'':' · <span class="tag">no receipt file</span>'}</div>
+  show.sort((a,b) => { const x = /^([HM])-(\d+)$/.exec(pn(a.pile)||''), y = /^([HM])-(\d+)$/.exec(pn(b.pile)||''); return ((b.found>0) - (a.found>0)) || (x && y ? (x[1].localeCompare(y[1]) || x[2]-y[2]) : 0); });
+  const nFound = show.filter(p => p.found>0).length;
+  $('#pileList').innerHTML = show.map((p,i) => { const head = i===0 && nFound ? `<div class="pgroup">Piles with items found (${nFound})</div>` : i===nFound ? `<div class="pgroup">Empty piles (${show.length-nFound})</div>` : ''; const pct = p.bought ? Math.round(100*Math.min(p.found,p.bought)/p.bought) : 0; const rf = receiptForName([...p.files][0], p.pile);
+    return head + `<div class="card pile"><span class="pbadge ${p.found>0?'':'zero'}" title="items found">${esc(Core.fmtQ(p.found))}</span><div class="pc">${esc(pn(p.pile)||p.pile)}</div>${pn(p.pile)?`<div class="pf">${esc(p.pile)}</div>`:''}<div class="mute small">${esc(p.store)} · ${esc(p.date)} · receipt ${esc([...p.receipts].join(', '))} · ${p.lines} line(s)${p.skuOnly?` · <span class="tag sku">${p.skuOnly} SKU-only</span>`:''}${rf?'':' · <span class="tag">no receipt file</span>'}</div>
     <div class="row" style="margin-top:8px"><b style="flex:none;font-size:20px">${p.found} / ${p.bought}</b><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><b style="flex:none">${esc(money2(p.valFound))}</b></div>
-    <div class="acts"><button data-pa="items" data-p="${esc(p.pile)}">Items</button><button data-pa="view" data-p="${esc(p.pile)}" ${rf?'':'disabled'}>View receipt</button><button data-pa="label" data-p="${esc(p.pile)}">Print label</button></div></div>`; }).join('') +
+    <div class="acts"><button data-pa="verify" data-p="${esc(p.pile)}" class="pri">Verify scan</button><button data-pa="items" data-p="${esc(p.pile)}">Items</button><button data-pa="view" data-p="${esc(p.pile)}" ${rf?'':'disabled'}>View receipt</button><button data-pa="label" data-p="${esc(p.pile)}">Print label</button></div></div>`; }).join('') +
     unknown.map(u => `<div class="card pile" style="border-color:var(--bad)"><div class="pc">UNKNOWN</div><div class="pf">${esc(u.pile)}</div><div class="mute small">${esc(u.store)} · ${u.units} unit(s) logged (unknown + overage)</div><div class="acts"><button data-pa="unk">Open list</button></div></div>`).join('') || '<p class="mute">No data yet. Import a CSV or load the sample in Data.</p>'; }
 $('#pileSearch').addEventListener('input', renderPiles);
 $('#pileList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pile = b.dataset.p;
+  if (b.dataset.pa==='verify') return openVerify(pile);
   if (b.dataset.pa==='items'){ itemMode='lines'; $('#itemSearch').value = pile; go('items'); }
   if (b.dataset.pa==='unk'){ itemMode='unk'; $('#itemSearch').value=''; go('items'); }
   if (b.dataset.pa==='label') printPile(pile);
@@ -1002,13 +1083,14 @@ $('#itemSearch').addEventListener('input', renderItems); $('#itemFilter').addEve
 function renderItems(){ $('#segLines').setAttribute('aria-pressed', itemMode==='lines'); $('#segUnk').setAttribute('aria-pressed', itemMode==='unk'); $('#itemFilter').classList.toggle('hidden', itemMode!=='lines');
   const q = $('#itemSearch').value.trim().toLowerCase(); const qd = Core.digits(q); const qk = qd ? Core.gtinKey(qd) : ''; const qs = Core.normSKU(q);
   const hit = (txt, upc, sku) => !q || txt.toLowerCase().includes(q) || (qd.length>=3 && (Core.gtinKey(upc).includes(qk) || Core.digits(upc).includes(qd))) || (qs && Core.normSKU(sku).includes(qs));
-  if (itemMode==='unk'){ Core.markResolved(S); const list = S.unknowns.filter(u => hit(u.desc+' '+u.note+' '+u.pile+' '+u.upc+' '+u.sku, u.upc, u.sku)).slice().sort((a,b) => (!!b.resolved - !!a.resolved) || String(b.time||'').localeCompare(String(a.time||'')));
+  if (itemMode==='unk'){ $('#itemVerify').classList.add('hidden'); Core.markResolved(S); const list = S.unknowns.filter(u => hit(u.desc+' '+u.note+' '+u.pile+' '+u.upc+' '+u.sku, u.upc, u.sku)).slice().sort((a,b) => (!!b.resolved - !!a.resolved) || String(b.time||'').localeCompare(String(a.time||'')));
     const units = list.reduce((n,u)=>n+(u.qty||1),0);
     $('#itemCount').textContent = list.length + ' barcode(s), ' + units + ' item(s) in the unknown / overage piles';
     $('#itemList').innerHTML = list.map(u => `<div class="card item" ${u.resolved?'style="border-color:#b388ff"':''}><div class="desc">${esc(u.upc || u.sku || '(no code)')} <span class="tag" style="font-size:16px">×${u.qty||1}</span> ${u.reason==='OVERAGE'?'<span class="tag sku">overage</span>':''} ${u.resolved?'<span class="tag sample">now matches '+esc(pileLbl(u.resolved))+'</span>':''}</div>
       <div class="meta">${esc(u.pile)} · ${esc(u.desc||'(no description)')} ${u.note?'· '+esc(u.note):''} · first ${esc(u.first||u.time||'?')}${u.time&&u.time!==u.first?' · last '+esc(u.time):''}</div>
       <div class="cnt"><button data-u="store" data-id="${esc(u.id)}" style="flex:1">${u.store==='MEN'?'Menards':'Home Depot'} ⇄</button>${u.resolved?`<button data-u="move" data-id="${esc(u.id)}" class="pri" style="flex:1 1 100%;order:-1">Move 1 to ${esc(pn(u.resolved)||u.resolved)}</button>`:''}<button data-u="edit" data-id="${esc(u.id)}" style="flex:1">Edit</button><button data-u="del" data-id="${esc(u.id)}" class="dang" style="flex:none">Delete</button></div></div>`).join('') || '<p class="mute">Nothing logged.</p>'; return; }
-  const f = $('#itemFilter').value;
+  const f = $('#itemFilter').value; const qu = $('#itemSearch').value.trim(); const pileHit = itemMode==='lines' && qu ? Object.keys(S.pileNums||{}).find(c => c.toLowerCase()===qu.toLowerCase() || (S.pileNums[c]||'').toLowerCase()===qu.toLowerCase().replace(/\s+/g,'')) : null;
+  $('#itemVerify').classList.toggle('hidden', !pileHit); if (pileHit){ $('#itemVerify').textContent = 'Verify scan for ' + pileLbl(pileHit); $('#itemVerify').onclick = () => openVerify(pileHit); }
   const list = S.rows.filter(r => hit([r['Item Description'],r['Pile Code'],r['Receipt/Order #'],r.Store,r.Notes,r.UPC,r.SKU].join(' '), r.UPC, r.SKU))
     .filter(r => f==='other' ? !Core.isItem(r) : Core.isItem(r) && (f==='all' || (f==='missing' && Core.rem(r)>0) || (f==='found' && Core.qf(r)>0) || (f==='nocode' && !Core.digits(r.UPC))));
   const so = Core.linkable(S).length, other = S.rows.filter(r=>!Core.isItem(r)).length;
@@ -1067,7 +1149,7 @@ const ufname = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); retur
 $('#uExp').onclick = () => { const blob = new Blob([Core.exportUnknownsCSV(S)], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ufname(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); $('#uMsg').textContent = 'Downloaded ' + a.download + '.'; };
 $('#uShare').onclick = async () => { const file = new File([Core.exportUnknownsCSV(S)], ufname(), {type:'text/csv'}); try { if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title:file.name}); else $('#uMsg').textContent = 'Sharing files is not supported here — use Download.'; } catch(e){} };
 $('#uCopy').onclick = async () => { try { await navigator.clipboard.writeText(Core.exportUnknownsCSV(S)); $('#uMsg').textContent = 'Copied.'; } catch(e){ $('#uMsg').textContent = 'Clipboard blocked here — use Download.'; } };
-$('#setDelay').onchange = e => { S.settings.delay = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
+$('#setDelay').onchange = e => { S.settings.delay = Math.min(30, Math.max(2, parseFloat(e.target.value)||4)); save(true); };
 $('#setGap').onchange = e => { S.settings.gap = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
 $('#impBtn').onclick = () => $('#impInput').click();
 $('#impInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (!f) return;
@@ -1141,7 +1223,7 @@ async function takeSharedFiles(){ if (!new URLSearchParams(location.search).has(
   } catch(e){ toast('Could not read the shared file'); } }
 
 (async () => { const had = load(); await rInit(); if (!had) await loadSample(); if (Core.assignPileNums(S).added) save(true); renderInstall(); await takeSharedFiles(); if (!storageOK) showStoreBanner('Browser storage is unavailable — progress will NOT survive closing this tab. Export the CSV often.'); renderStats(); })();
-window.__app = { get S(){ return S; }, handleCode, R };
+window.__app = { get S(){ return S; }, handleCode, R, onDetected:(c)=>onDetected(c) };
 }
 </script>
 </body>
