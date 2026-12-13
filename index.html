@@ -202,7 +202,7 @@ h2{font-size:24px}h3{font-size:19px}
     <p><b>Camera:</b> works in the installed app or any https:// page in Chrome on Android (built-in barcode reader). On iPhone and other browsers without that reader, the app uses its own simpler reader for UPC-A/EAN-13: hold the barcode level and filling most of the box. If the camera won't start at all (common when the file is opened straight from Downloads/Files), type codes — manual entry always works.</p>
     <p><b>Flow:</b> each scan counts immediately on the oldest receipt line with quantity left and shows the pile. Use Switch pile on the result screen to move the count. A barcode with no match asks for the SKU on the label, or lets you search for the receipt line; once you answer, that barcode matches by itself next time. Fee and return lines (Qty −1) are never used as piles.</p>
     <p>Everything stays on this device (browser storage). No accounts, no tracking.</p>
-    <p class="mute">App version 3.2 · 2026-12-13</p>
+    <p class="mute">App version 3.3 · 2026-12-13</p>
   </div>
   <div class="card"><h3>Reset</h3><button id="resetBtn" class="dang" style="width:100%">Erase all progress…</button></div>
 </section>
@@ -388,7 +388,7 @@ const Core = (() => {
   const isNoCode = r => isItem(r) && !digits(r.UPC) && !normSKU(r.SKU);
   const linkable = state => state.rows.filter(r => isItem(r) && !digits(r.UPC));
 
-  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:4, gap:1.5, xlSafe:false, skipSku:true, holdV32:true}, sortMode:false, pileNums:{}}; }
+  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:4, gap:1.5, xlSafe:false, skipSku:true, holdV32:true}, sortMode:false, pileNums:{}, closedUnk:[]}; }
   // ----- short pile numbers: H-1, H-2… / M-1, M-2… in purchase-date order; once given, never changed -----
   const pileStore = code => /^MEN/i.test(String(code||'')) ? 'M' : 'H';
   const pileNo = (state, code) => { if (/-UNKNOWN$/i.test(String(code||''))) return pileStore(code) + '-UNK'; return (state.pileNums||{})[code] || ''; };
@@ -422,7 +422,7 @@ const Core = (() => {
     const head = grid[h].map(x => HMAP[hkey(x)] || null);
     if (!head.includes('UPC') && !head.includes('SKU')) throw new Error('Need a UPC or SKU column.');
     const extra = grid[h].filter((x,i)=>!head[i] && String(x).trim()); if (extra.length) rep.warnings.push('Ignored extra columns: '+extra.join(', '));
-    const rows=[], unknowns=[]; let sci=0;
+    const rows=[], unknowns=[], closedList=[]; let sci=0;
     for (let i=h+1;i<grid.length;i++){ const r={}; COLS.forEach(c=>r[c]='');
       grid[i].forEach((v,j)=>{ if(head[j]) r[head[j]] = unwrapXL(v); });
       if (!COLS.some(c => String(r[c]).trim())) continue;
@@ -430,9 +430,11 @@ const Core = (() => {
       if (/e\+/i.test(r.UPC)) sci++;
       if (/-UNKNOWN$/i.test(r['Pile Code'].trim()) && /unknown/i.test(r.Status)){
         const pre = storePrefix(r['Pile Code'].startsWith('MEN') ? 'MEN' : r.Store||r['Pile Code']); const pn = parseUnkNote(r.Notes);
-        unknowns.push({id:uid('u'), _r:sr, store:pre, pile:pre+'-UNKNOWN', upc:r.UPC, sku:r.SKU, desc:r['Item Description']==='(unknown item)'?'':r['Item Description'], note:pn.note, reason:pn.reason, qty:Math.max(1,qf(r)), first:pn.first, time:pn.time});
+        const q = qf(r), closed = q <= 0 || /RESOLVED/i.test(r.Notes + ' ' + r.Status);
+        const ue = {id:uid('u'), _r:sr, store:pre, pile:pre+'-UNKNOWN', upc:r.UPC, sku:r.SKU, desc:r['Item Description']==='(unknown item)'?'':r['Item Description'], note:pn.note.replace(/^RESOLVED\b[\s:—-]*/i,''), reason:pn.reason, qty:closed ? 0 : q, _b:closed ? 0 : q, first:pn.first, time:pn.time};
+        (closed ? closedList : unknowns).push(ue);
         continue; }
-      r.id = uid('r'); if (sr) r._r = sr; r._o = {UPC:r.UPC, Notes:r.Notes};
+      r.id = uid('r'); if (sr) r._r = sr; r._o = {UPC:r.UPC, Notes:r.Notes}; r._b = qf(r);
       if (!digits(r.UPC) && r.SKU){ const k = Object.keys(state.skuMap).find(k => state.skuMap[k]===normSKU(r.SKU)); if (k){ r.UPC = k.length<12 ? k.padStart(12,'0') : k; rep.mappedFromLearned++; } }
       if (!isItem(r)) rep.nonItems++; else if (isSkuOnly(r)) rep.skuOnly++; else if (isNoCode(r)) rep.noCode++;
       if (!r.Status) r.Status = 'Not found';
@@ -440,39 +442,66 @@ const Core = (() => {
       rows.push(r); }
     if (sci) rep.warnings.push(sci+' UPC value(s) look damaged by Excel scientific notation (e.g. 1.23E+11). Format the UPC column as Text.');
     rows.forEach(r => { if (digits(r.UPC) && normSKU(r.SKU)) state.skuMap[gtinKey(r.UPC)] = normSKU(r.SKU); });
-    if (opts.merge && state.rows.length) mergeInto(state, rows, unknowns, rep);
-    else { state.rows = rows; state.unknowns = unknowns; }
+    if (opts.merge && state.rows.length) mergeInto(state, rows, unknowns, closedList, rep);
+    else { state.rows = rows; state.unknowns = unknowns; state.closedUnk = closedList; }
     state.actions = []; state.delRows = [];
     const fileNums = {}; rows.forEach(r => { if (r['Pile #']) fileNums[r['Pile Code']] = r['Pile #']; });
     const pa = assignPileNums(state, fileNums); rep.newPileNums = pa.added; rep.warnings.push(...pa.warn);
     rep.rows = state.rows.length; rep.unknowns = state.unknowns.length; markResolved(state); rep.nowMatch = state.unknowns.filter(u => u.resolved).length; return rep;
   }
-  // Update from a newer copy of the spreadsheet: the file decides which lines exist and their UPC/SKU;
-  // counts never go down (keep the higher of phone vs file), barcodes learned on the phone are kept,
-  // and unknown-log entries are combined by barcode so nothing is listed twice.
-  function mergeInto(state, rows, unknowns, rep){
+  // Update from a newer copy of the spreadsheet (three-way: last-synced base vs phone vs file).
+  // Lines: file count + whatever the phone counted since the last sync. Unknowns: file qty + scans since sync.
+  // Then nothing is counted twice: when the file moved items onto a receipt line (its count went up since the
+  // last sync) the same number comes off the matching unknown entry; unknowns the file marks RESOLVED / qty 0 are closed.
+  function mergeInto(state, rows, unknowns, closedList, rep){
     const old = new Map(); const seen = {};
     state.rows.forEach(r => { const k = rowKey(r); seen[k] = (seen[k]||0)+1; old.set(k+'#'+seen[k], r); });
-    const seen2 = {}; let kept = 0, upcKept = 0, matched = 0;
+    const seen2 = {}; let kept = 0, upcKept = 0, matched = 0, noBase = false; const moved = new Map();
     rows.forEach(r => { const k = rowKey(r); seen2[k] = (seen2[k]||0)+1; const o = old.get(k+'#'+seen2[k]); if (!o) return; matched++; old.delete(k+'#'+seen2[k]);
-      if (qf(o) > qf(r)) { const st = o.Status; setFound(r, qf(o)); r.Status = st; kept++; }
+      const fileF = qf(r), phoneF = qf(o); let nf, inc;
+      if (o._b != null){ const pd = Math.max(0, phoneF - o._b); nf = fileF + pd; inc = Math.max(0, fileF - o._b); if (pd > 0) kept++; }
+      else { noBase = true; nf = Math.max(fileF, phoneF); inc = fileF; if (phoneF > fileF) kept++; }
+      if (nf !== fileF){ const st = o.Status; setFound(r, nf); if (st && st !== 'Not found') r.Status = st; }
+      if (inc > 0) moved.set(r.id, inc);
       if (!digits(r.UPC) && digits(o.UPC)) { r.UPC = o.UPC; upcKept++; } });
     const lost = [...old.values()].filter(o => qf(o) > 0).length;
-    const byKey = new Map(); unknowns.forEach(u => byKey.set(unkKey(u), u));
-    let unkMerged = 0;
-    state.unknowns.forEach(u => { const k = unkKey(u); const f = byKey.get(k);
-      if (f){ unkMerged++; f.qty = Math.max(f.qty||1, u.qty||1); f.store = u.store; f.pile = u.pile; f.desc = u.desc || f.desc; f.note = u.note || f.note; f.first = f.first || u.first; if ((u.time||'') > (f.time||'')) f.time = u.time; }
-      else { const c = Object.assign({}, u); delete c._r; byKey.set(k, c); } });
-    state.rows = rows; state.unknowns = [...byKey.values()];
-    rep.merge = {matched, newLines: rows.length - matched, countsKeptFromPhone: kept, learnedUpcsKept: upcKept, linesWithCountsMissingFromFile: lost, unknownsCombined: unkMerged};
+    const fileU = new Map(); unknowns.forEach(u => fileU.set(unkKey(u), u));
+    const closedK = new Set(closedList.map(unkKey));
+    let unkMerged = 0; const out = new Map();
+    state.unknowns.forEach(u => { const k = unkKey(u); const f = fileU.get(k); const q = u.qty||0;
+      const since = u._b != null ? Math.max(0, q - u._b) : (f ? Math.max(0, q - f.qty) : q);   // scanned on the phone since last sync
+      let nu;
+      if (closedK.has(k)) nu = u._b != null ? since : 0;
+      else if (f){ unkMerged++; nu = f.qty + since; }
+      else nu = u._b != null && u._b > 0 ? since : q;                                         // gone from file = Tarder cleared it
+      const rec = f || Object.assign({}, u); if (!f) delete rec._r;
+      rec.qty = nu; rec._fromFile = f ? f.qty : (u._b != null ? 0 : q); rec.store = u.store; rec.pile = u.pile; rec.desc = u.desc || rec.desc; rec.note = u.note || rec.note; rec.first = rec.first || u.first; if ((u.time||'') > (rec.time||'')) rec.time = u.time;
+      out.set(k, rec); });
+    unknowns.forEach(f => { const k = unkKey(f); if (!out.has(k)) { f._fromFile = f.qty; out.set(k, f); } });
+    state.rows = rows;
+    // receipt count wins: take items the file moved onto matching lines off the unknown entry
+    let cleared = 0; const closedNow = [];
+    out.forEach((u, k) => { const code = u.upc || u.sku; if (!code || !u.qty || u.reason==='OVERAGE') return;
+      const {cands} = findCandidates(state, code); if (!cands.length) return;
+      let avail = 0; cands.forEach(c => avail += noBase ? qf(c) : (moved.get(c.id) || 0));
+      const take = Math.min(avail, noBase ? u.qty : Math.min(u.qty, u._fromFile)); if (take <= 0) return;
+      let left = take; cands.forEach(c => { if (!left) return; const m = noBase ? qf(c) : (moved.get(c.id)||0); const t = Math.min(m, left); if (!noBase) moved.set(c.id, m - t); left -= t; });
+      u.qty -= take; cleared += take; u._fromFile = Math.max(0, (u._fromFile||0) - take); if (!u.qty){ u.note = ('moved to ' + cands.map(c => c['Pile Code']).filter((v,i,a)=>a.indexOf(v)===i).join(', ') + (u.note ? ' · ' + u.note : '')); closedNow.push(u); } });
+    state.unknowns = [...out.values()].filter(u => u.qty > 0);
+    state.unknowns.forEach(u => { u._b = Math.max(0, u._fromFile||0); delete u._fromFile; });
+    const closedAll = new Map(); closedList.forEach(c => closedAll.set(unkKey(c), c)); closedNow.forEach(c => { delete c._fromFile; c.qty = 0; c._b = 0; const ex = closedAll.get(unkKey(c)); if (ex){ ex.note = ex.note || c.note; } else closedAll.set(unkKey(c), c); });
+    state.closedUnk = [...closedAll.values()];
+    rep.merge = {matched, newLines: rows.length - matched, countsKeptFromPhone: kept, learnedUpcsKept: upcKept, linesWithCountsMissingFromFile: lost, unknownsCombined: unkMerged, unknownsClearedAsMoved: cleared, legacyRule: noBase};
     if (lost) rep.warnings.push(lost + ' line(s) that had counts on this phone are not in the new file, so those counts were dropped.');
   }
+  // mark everything as matching the spreadsheet just saved/opened (the base for the next update)
+  function markSynced(state){ state.rows.forEach(r => r._b = qf(r)); state.unknowns.forEach(u => u._b = u.qty||0); }
   // an unknown-log entry whose barcode now matches a receipt line (e.g. after the spreadsheet got its UPC)
   function markResolved(state){ state.unknowns.forEach(u => { const code = u.upc || u.sku; if (!code || u.reason==='OVERAGE') { delete u.resolved; return; }
       const {cands} = findCandidates(state, code); const p = pickDefault(cands) || cands[0]; if (p) u.resolved = p['Pile Code']; else delete u.resolved; }); }
   function importCSV(state, text, name, opts){ const rep = importGrid(state, parseCSV(text), null, opts); state.src = {kind:'csv', name:name||'master-list.csv'}; return rep; }
 
-  function unknownRecord(u){ return {'Store':storeName(u.store),'Pile Code':u.pile,'Purchase Date':'','Receipt/Order #':'','Item Description':u.desc||'(unknown item)','UPC':u.upc||'','SKU':u.sku||'','Qty Purchased':'0','Unit Price':'','Line Total':'','Qty Found in Garage':String(u.qty||1),'Qty Remaining':'0','Status':'Unknown','Receipt File':'','Notes':unkNote(u),'Pile #':(u.store==='MEN'?'M':'H')+'-UNK'}; }
+  function unknownRecord(u){ return {'Store':storeName(u.store),'Pile Code':u.pile,'Purchase Date':'','Receipt/Order #':'','Item Description':u.desc||'(unknown item)','UPC':u.upc||'','SKU':u.sku||'','Qty Purchased':'0','Unit Price':'','Line Total':'','Qty Found in Garage':String(u.qty==null?1:u.qty),'Qty Remaining':'0','Status':'Unknown','Receipt File':'','Notes':(u.qty===0 ? 'RESOLVED — ' : '') + unkNote(u),'Pile #':(u.store==='MEN'?'M':'H')+'-UNK'}; }
   const unkNote = u => ('UNKNOWN LOG [' + (u.reason||'UNKNOWN') + ']' + (u.first ? ' first ' + u.first : '') + (u.time && u.time!==u.first ? ' · last ' + u.time : '') + (u.note ? ': ' + u.note : '')).trim();
   // the separate list Tarder works from: one row per barcode
   const UNK_COLS = ['Barcode (UPC)','Qty Scanned','Store','Unknown Pile','First Scanned','Last Scanned','Reason','Description','Note','Resolved SKU','Resolved Pile Code'];
@@ -483,7 +512,7 @@ const Core = (() => {
   function exportCSV(state){ const xl = !!state.settings.xlSafe; const codeOut = v => (xl && v) ? '="'+v+'"' : v;
     const lines = [COLS.map(csvField).join(',')];
     state.rows.forEach(r => lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(r[c]||'') : c==='Pile #' ? pileNo(state, r['Pile Code']) : (r[c]||''))).join(',')));
-    state.unknowns.forEach(u => { const o = unknownRecord(u); lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(o[c]) : o[c])).join(',')); });
+    state.unknowns.concat(state.closedUnk||[]).forEach(u => { const o = unknownRecord(u); lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(o[c]) : o[c])).join(',')); });
     return lines.join('\r\n') + '\r\n'; }
 
   // ----- matching -----
@@ -523,13 +552,13 @@ const Core = (() => {
   function sortFromUnknown(state, uid_, opts){ const u = state.unknowns.find(x => x.id===uid_); if (!u) return null; const code = u.upc || u.sku;
     const {cands, via} = findCandidates(state, code); const pick = pickDefault(cands); if (!pick) return {kind: cands.length ? 'full' : 'nomatch', cands};
     const act = countOn(state, pick.id, code, null); act.unkInc = {id:u.id, qty:u.qty||1, time:u.time, removed:(u.qty||1)<=1 ? Object.assign({}, u) : null};
-    if ((u.qty||1) <= 1){ state.unknowns = state.unknowns.filter(x => x!==u); if (u._r) (state.delRows = state.delRows||[]).push(u._r); } else u.qty = u.qty - 1;
+    if ((u.qty||1) <= 1){ state.unknowns = state.unknowns.filter(x => x!==u); u.qty = 0; if (u._r){ const c = Object.assign({}, u, {note:'sorted to ' + pick['Pile Code'] + (u.note?' · '+u.note:'')}); (state.closedUnk = state.closedUnk||[]).push(c); act.unkInc.closed = c; } } else u.qty = u.qty - 1;
     return {kind:'match', row:pick, cands, via, act, fromUnknown:true, left: state.unknowns.includes(u) ? u.qty : 0, unk:u}; }
   const unknownFor = (state, code) => { const d = digits(code), k = d ? 'u'+gtinKey(d) : 's'+normSKU(code); return state.unknowns.find(u => u.reason!=='OVERAGE' && (digits(u.upc) ? 'u'+gtinKey(u.upc) : 's'+normSKU(u.sku)) === k) || null; };
   function undo(state, a){ if (!a || a.undone) return false;
     a.rowsBefore.forEach(b => { const r = state.rows.find(x=>x.id===b.id); if (r){ r['Qty Found in Garage']=b.found; r['Qty Remaining']=b.rem; r.Status=b.status; r.UPC=b.upc; } });
     state.unknowns = state.unknowns.filter(u => !a.unkAdded.includes(u.id));
-    if (a.unkInc){ let u = state.unknowns.find(x => x.id===a.unkInc.id); if (!u && a.unkInc.removed){ u = a.unkInc.removed; state.unknowns.push(u); if (u._r && state.delRows) state.delRows = state.delRows.filter(n => n!==u._r); } if (u){ u.qty = a.unkInc.qty; u.time = a.unkInc.time; } }
+    if (a.unkInc){ let u = state.unknowns.find(x => x.id===a.unkInc.id); if (!u && a.unkInc.removed){ u = a.unkInc.removed; state.unknowns.push(u); if (a.unkInc.closed) state.closedUnk = (state.closedUnk||[]).filter(c => c!==a.unkInc.closed); } if (u){ u.qty = a.unkInc.qty; u.time = a.unkInc.time; } }
     Object.keys(a.mapBefore).forEach(k => { if (a.mapBefore[k]==null) delete state.skuMap[k]; else state.skuMap[k] = a.mapBefore[k]; });
     a.undone = true; state.actions = state.actions.filter(x => x!==a); return true; }
   function switchPile(state, a, toId){ const to = state.rows.find(r=>r.id===toId); if (!to || rem(to)<=0) return null;
@@ -665,6 +694,7 @@ const Core = (() => {
       if (r._o && r.UPC !== r._o.UPC) setC(r._r, 'UPC', 's', r.UPC); if (r._o && r.Notes !== r._o.Notes) setC(r._r, 'Notes', 's', r.Notes); });
     (state.delRows||[]).forEach(rn => { const row = rows.get(rn); if (row){ row.cells = new Map(); row.dirty = true; } });
     const added = [];
+    (state.closedUnk||[]).forEach(u => { if (!u._r) return; const o = unknownRecord(Object.assign({}, u, {qty:0})); COLS.forEach(f => { const v = o[f]; const kind = (f==='UPC'||f==='SKU') ? 's' : (f.startsWith('Qty')||f==='Unit Price'||f==='Line Total') ? numOr(v) : 's'; setC(u._r, f, kind, v); }); });
     state.unknowns.forEach(u => { const o = unknownRecord(u); let rn = u._r; if (!rn){ rn = ++maxRow; added.push([u, rn]); }
       COLS.forEach(f => { const v = o[f]; const kind = (f==='UPC'||f==='SKU') ? 's' : (f.startsWith('Qty')||f==='Unit Price'||f==='Line Total') ? numOr(v) : 's'; setC(rn, f, kind, v); }); });
     order.sort((a,b)=>a-b);
@@ -682,7 +712,7 @@ const Core = (() => {
     const cc = files.findIndex(e => e.name==='xl/calcChain.xml'); if (cc>=0){ files.splice(cc,1); const ct = files.find(e=>e.name==='[Content_Types].xml'); const rl = files.find(e=>e.name==='xl/_rels/workbook.xml.rels');
       for (const [e, re] of [[ct, /<Override[^>]*calcChain[^>]*\/>/], [rl, /<Relationship[^>]*calcChain[^>]*\/>/]]) if (e){ const t = await entryText(e); files[files.indexOf(e)] = {name:e.name, data:te.encode(t.replace(re,''))}; } }
     const blob = await zip(files);
-    return {blob, commit(){ src.cols = C; added.forEach(([u, rn]) => u._r = rn); state.delRows = []; state.rows.forEach(r => { if (r._r) r._o = {UPC:r.UPC, Notes:r.Notes}; }); }}; }
+    return {blob, commit(){ src.cols = C; added.forEach(([u, rn]) => u._r = rn); state.delRows = []; markSynced(state); state.rows.forEach(r => { if (r._r) r._o = {UPC:r.UPC, Notes:r.Notes}; }); }}; }
 
   // ----- fallback 1-D decoder for EAN-13 / UPC-A (used when BarcodeDetector is missing) -----
   const LW = [[3,2,1,1],[2,2,2,1],[2,1,2,2],[1,4,1,1],[1,1,3,2],[1,2,3,1],[1,1,1,4],[1,3,1,2],[1,2,1,3],[3,1,1,2]];
@@ -718,7 +748,7 @@ const Core = (() => {
     const counted = cands.filter(r => qf(r) > 0); const target = counted[0] || pickDefault(cands) || cands[0] || null;
     const inPile = pile ? (cands.find(c => c['Pile Code']===pile) || null) : null;
     return {kind:'vcheck', code:raw, cands, counted, target, inPile, pile:pile||null, unk:u, act:null}; }
-  return {verifyCode, pileNo, assignPileNums, pileStore, UNK_COLS, exportUnknownsCSV, sortFromUnknown, unknownFor, markResolved, mergeInto, rowKey, COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
+  return {markSynced, verifyCode, pileNo, assignPileNums, pileStore, UNK_COLS, exportUnknownsCSV, sortFromUnknown, unknownFor, markResolved, mergeInto, rowKey, COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
 })();
 </script>
 
@@ -1168,7 +1198,7 @@ async function openSpreadsheet(f, mode){ const merge = mode==='merge'; const bef
     $('#impReport').innerHTML = `<b style="color:var(--ok)">Opened ${esc(f.name)}${rep.sheet?' ('+esc(rep.sheet)+')':''}: ${rep.rows} lines</b>${rep.unknowns?`, ${rep.unknowns} logged unknowns`:''}.` +
       ` ${rep.rows - rep.nonItems} are items to find; ${rep.nonItems} fee/return lines are ignored.` + (rep.skuOnly+rep.noCode ? ` <span class="tag sku">${rep.skuOnly+rep.noCode} items have no UPC yet</span> — scan one and enter its SKU (or pick the line) and the barcode is learned.` : '') +
       (rep.mappedFromLearned?` Filled ${rep.mappedFromLearned} UPC(s) from links you taught earlier.`:'') +
-      (rep.merge ? `<p><b>Updated, not replaced:</b> ${rep.merge.matched} lines matched; ${rep.merge.countsKeptFromPhone} line(s) kept the higher count from this phone; ${rep.merge.learnedUpcsKept} learned UPC(s) kept; ${rep.merge.unknownsCombined} unknown barcode(s) combined with the file's.</p>` : '') +
+      (rep.merge ? `<p><b>Updated, not replaced:</b> ${rep.merge.matched} lines matched; ${rep.merge.countsKeptFromPhone} line(s) kept the higher count from this phone; ${rep.merge.learnedUpcsKept} learned UPC(s) kept; ${rep.merge.unknownsCombined} unknown barcode(s) combined with the file's.${rep.merge.unknownsClearedAsMoved ? ` <b>${rep.merge.unknownsClearedAsMoved} item(s) came off the Unknown pile because the file now counts them on their receipt lines</b> (never counted twice).` : ''}</p>` : '') +
       (rep.newPileNums ? `<p>Gave ${rep.newPileNums} pile(s) short numbers like M-12 (numbers never change once given).</p>` : '') + (rep.nowMatch ? `<p style="color:#d7c2ff"><b>${rep.nowMatch} unknown barcode(s) now match receipt lines.</b> On the Scan tab, tap the purple bar to sort the Unknown pile.</p>` : '') + rep.warnings.map(w=>`<p style="color:var(--warn)">⚠ ${esc(w)}</p>`).join('');
     renderStats(); renderData(); toast('Opened ' + f.name); return true; } catch(err){ $('#impReport').innerHTML = `<b style="color:var(--bad)">Could not open ${esc(f.name)}:</b> ${esc(err.message)}`; go('data'); return false; } }
 $('#unsavedBar').onclick = () => go('data');
@@ -1181,10 +1211,10 @@ $('#xSave').onclick = async () => { const out = await buildXlsx(); if (!out) ret
 $('#xShare').onclick = async () => { const out = await buildXlsx(); if (!out) return; const file = new File([out.blob], S.src.name || 'store-returns-master.xlsx', {type:out.blob.type});
   try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:file.name}); await afterXlsx(out); $('#xMsg').textContent = 'Shared ' + file.name + '.'; } else $('#xMsg').textContent = 'Sharing files isn\'t supported here — use Save .xlsx.'; } catch(e){ if (e && e.name!=='AbortError') $('#xMsg').textContent = 'Share failed: ' + e.message; } };
 const fname = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return `garage-returns-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`; };
-$('#expBtn').onclick = () => { const blob = new Blob([Core.exportCSV(S)], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); $('#expMsg').textContent = 'Downloaded ' + a.download + '. If nothing saved, use Share or Copy.'; if (S.src && S.src.kind==='csv'){ S.unsaved=0; save(true); renderStats(); } };
+$('#expBtn').onclick = () => { const blob = new Blob([Core.exportCSV(S)], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); $('#expMsg').textContent = 'Downloaded ' + a.download + '. If nothing saved, use Share or Copy.'; Core.markSynced(S); if (S.src && S.src.kind==='csv'){ S.unsaved=0; } save(true); renderStats(); };
 $('#shareBtn').onclick = async () => { const file = new File([Core.exportCSV(S)], fname(), {type:'text/csv'});
-  try { if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title:file.name}); else $('#expMsg').textContent = 'Sharing files is not supported in this browser — use Download or Copy.'; } catch(e){} };
-$('#copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(Core.exportCSV(S)); $('#expMsg').textContent = 'CSV copied — paste into a blank sheet (set UPC/SKU columns to Text first).'; } catch(e){ $('#expMsg').textContent = 'Clipboard blocked here — use Download.'; } };
+  try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:file.name}); Core.markSynced(S); save(true); } else $('#expMsg').textContent = 'Sharing files is not supported in this browser — use Download or Copy.'; } catch(e){} };
+$('#copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(Core.exportCSV(S)); Core.markSynced(S); save(true); $('#expMsg').textContent = 'CSV copied — paste into a blank sheet (set UPC/SKU columns to Text first).'; } catch(e){ $('#expMsg').textContent = 'Clipboard blocked here — use Download.'; } };
 async function loadSample(){ const keep = S.rows.filter(r => !isSampleRow(r)); const tmp = Core.newState(); tmp.skuMap = S.skuMap; Core.importCSV(tmp, SAMPLE_CSV);
   S.rows = keep.concat(tmp.rows); Core.assignPileNums(S); const groups = {}; tmp.rows.forEach(r => (groups[r['Receipt File']] = groups[r['Receipt File']] || []).push(r));
   for (const [name, rows] of Object.entries(groups)) { if (!R.files.has(name.toLowerCase())) { const b = await makeSampleReceipt(rows); if (b) await rPut(name, b, true); } }
