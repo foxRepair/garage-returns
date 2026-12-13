@@ -42,6 +42,12 @@ h2{font-size:24px}h3{font-size:19px}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#0b0c10;border-top:1px solid var(--line)}
 #tabs button{min-height:64px;padding:4px;font-size:15px;border-radius:12px}
 #tabs button[aria-selected=true]{background:var(--acc);color:#000;border-color:var(--acc)}
+#tabs button{position:relative}
+.badge{position:absolute;top:2px;right:4px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--bad);color:#fff;font-size:14px;line-height:24px;font-weight:900}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left}
+.switch i{flex:none;width:58px;height:32px;border-radius:16px;background:#444;position:relative;font-style:normal}
+.switch i::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.switch[aria-checked=true] i{background:var(--ok)}.switch[aria-checked=true] i::after{left:30px}
 #sampleBanner{background:#24004a;color:#e6d9ff;text-align:center;font-weight:700;padding:8px 12px;font-size:15px}
 </style>
 <div id="sampleBanner" class="hidden">SAMPLE DATA loaded — fake test rows. Remove it in Data before importing your real list.</div>
@@ -64,6 +70,7 @@ h2{font-size:24px}h3{font-size:19px}
 .seg button[aria-pressed=true]{background:var(--acc);color:#000}
 </style>
 <section id="v-scan" class="wrap" data-view>
+  <button id="sortBar" class="hidden" style="width:100%;margin-bottom:10px;background:#2a0f4a;border-color:#b388ff;color:#e6d9ff;text-align:left"></button>
   <button id="unsavedBar" class="hidden" style="width:100%;margin-bottom:10px;background:#2b1d00;border-color:var(--warn);color:#ffd08a;text-align:left"></button>
   <div id="vidBox">
     <video id="vid" playsinline muted></video>
@@ -84,6 +91,7 @@ h2{font-size:24px}h3{font-size:19px}
     <button id="looseBtn">Loose / unknown item</button>
   </div>
   <div class="card small">
+    <button id="skipToggle" class="switch" role="switch" aria-checked="true" style="margin-bottom:10px"><span><b>Unknown mode: skip SKU prompt</b><br><span class="mute">On: a barcode with no match goes straight to the Unknown pile and scanning carries on.</span></span><i></i></button>
     <div class="row" style="justify-content:space-between"><span><b>Unknown items go to:</b></span>
       <div class="seg" style="flex:0 0 auto;min-width:180px"><button id="unkHD" aria-pressed="true">HD</button><button id="unkMEN" aria-pressed="false">MEN</button></div></div>
     <p id="camInfo" class="mute" style="margin:.6em 0 0">Camera scanning needs HTTPS or localhost and a supported browser. Typing a UPC or SKU above always works.</p>
@@ -165,6 +173,13 @@ h2{font-size:24px}h3{font-size:19px}
     <p id="expMsg" class="small mute"></p>
   </div>
   <div class="card">
+    <h3>Export unknowns for Tarder</h3>
+    <p class="small mute">One row per barcode: Barcode (UPC), Qty Scanned, Store, Unknown Pile, First/Last Scanned, Reason, Description, Note, plus blank Resolved SKU / Resolved Pile Code columns to fill in. The full .xlsx save above also includes them as Status = Unknown rows.</p>
+    <p id="unkSummary" class="small"></p>
+    <div class="row"><button id="uExp" class="pri">Download unknowns CSV</button><button id="uShare">Share…</button><button id="uCopy">Copy</button></div>
+    <p id="uMsg" class="small mute"></p>
+  </div>
+  <div class="card">
     <h3>Sample data</h3>
     <div class="row"><button id="loadSample">Load SAMPLE</button><button id="rmSample">Remove SAMPLE</button></div>
   </div>
@@ -172,6 +187,7 @@ h2{font-size:24px}h3{font-size:19px}
     <h3>Settings</h3>
     <label class="row small" style="gap:8px"><input type="checkbox" id="setSound" style="width:28px;min-height:28px;flex:none"> Sounds</label>
     <label class="row small" style="gap:8px"><input type="checkbox" id="setVib" style="width:28px;min-height:28px;flex:none"> Vibration (Android)</label>
+    <label class="row small" style="gap:8px"><input type="checkbox" id="setSkip" style="width:28px;min-height:28px;flex:none"> Unknown mode: skip SKU prompt (unmatched barcodes go straight to the Unknown pile)</label>
     <label class="small">Auto-return after a match (seconds)<input id="setDelay" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
     <label class="small">Same barcode must leave view for (seconds) before it counts again<input id="setGap" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
   </div>
@@ -180,16 +196,17 @@ h2{font-size:24px}h3{font-size:19px}
     <p><b>Camera:</b> works in the installed app or any https:// page in Chrome on Android (built-in barcode reader). On iPhone and other browsers without that reader, the app uses its own simpler reader for UPC-A/EAN-13: hold the barcode level and filling most of the box. If the camera won't start at all (common when the file is opened straight from Downloads/Files), type codes — manual entry always works.</p>
     <p><b>Flow:</b> each scan counts immediately on the oldest receipt line with quantity left and shows the pile. Use Switch pile on the result screen to move the count. A barcode with no match asks for the SKU on the label, or lets you search for the receipt line; once you answer, that barcode matches by itself next time. Fee and return lines (Qty −1) are never used as piles.</p>
     <p>Everything stays on this device (browser storage). No accounts, no tracking.</p>
+    <p class="mute">App version 2 · 2026-12-13</p>
   </div>
   <div class="card"><h3>Reset</h3><button id="resetBtn" class="dang" style="width:100%">Erase all progress…</button></div>
 </section>
 
 <nav id="tabs" role="tablist">
   <button data-tab="scan" aria-selected="true">Scan</button>
-  <button data-tab="piles" aria-selected="false">Piles</button>
+  <button data-tab="piles" aria-selected="false">Piles<span class="badge hidden" data-badge></span></button>
   <button data-tab="items" aria-selected="false">Items</button>
   <button data-tab="receipts" aria-selected="false">Receipts</button>
-  <button data-tab="data" aria-selected="false">Data</button>
+  <button data-tab="data" aria-selected="false">Data<span class="badge hidden" data-badge></span></button>
 </nav>
 
 <!-- RESULT OVERLAY -->
@@ -342,10 +359,18 @@ const Core = (() => {
   const isNoCode = r => isItem(r) && !digits(r.UPC) && !normSKU(r.SKU);
   const linkable = state => state.rows.filter(r => isItem(r) && !digits(r.UPC));
 
-  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:1.5, gap:1.5, xlSafe:false}}; }
+  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:1.5, gap:1.5, xlSafe:false, skipSku:true}, sortMode:false}; }
 
   // grid: array of arrays incl. header row; rowNums: sheet row number per grid row (xlsx) or null
-  function importGrid(state, grid, rowNums){
+  // unknown-log notes look like: UNKNOWN LOG [UNKNOWN] first 2026-12-13 13:40 · last 2026-12-13 13:52: note
+  function parseUnkNote(n){ n = String(n||''); const o = {reason:/OVERAGE/.test(n)?'OVERAGE':'UNKNOWN', first:'', time:'', note:''};
+    let m = n.match(/first ([\d-]+ [\d:]+)/); if (m) o.first = m[1]; m = n.match(/last ([\d-]+ [\d:]+)/); if (m) o.time = m[1];
+    o.note = n.replace(/^UNKNOWN LOG( \[[A-Z]+\])?/,'').replace(/first [\d-]+ [\d:]+/,'').replace(/·?\s*last [\d-]+ [\d:]+/,'').replace(/^[\s:·]+/,'').trim();
+    if (!o.first && !o.time){ m = o.note.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*/); if (m){ o.first = o.time = m[1]; o.note = o.note.slice(m[0].length); } }
+    return o; }
+  const rowKey = r => [r['Pile Code'], r['Receipt/Order #'], r['Item Description'], normSKU(r.SKU)].join('|').toLowerCase();
+  const unkKey = u => (u.reason||'UNKNOWN') + '|' + (digits(u.upc) ? 'u' + gtinKey(u.upc) : normSKU(u.sku) ? 's' + normSKU(u.sku) : 'id' + u.id);
+  function importGrid(state, grid, rowNums, opts){ opts = opts||{};
     const rep = {rows:0, unknowns:0, warnings:[], skuOnly:0, noCode:0, nonItems:0, mappedFromLearned:0};
     let h = grid.findIndex(r => r.some(c => hkey(c)==='pilecode')); if (h<0) throw new Error('No "Pile Code" column found.');
     const head = grid[h].map(x => HMAP[hkey(x)] || null);
@@ -358,8 +383,8 @@ const Core = (() => {
       const sr = rowNums ? rowNums[i] : null;
       if (/e\+/i.test(r.UPC)) sci++;
       if (/-UNKNOWN$/i.test(r['Pile Code'].trim()) && /unknown/i.test(r.Status)){
-        const pre = storePrefix(r.Store||r['Pile Code']);
-        unknowns.push({id:uid('u'), _r:sr, store:pre, pile:pre+'-UNKNOWN', upc:r.UPC, sku:r.SKU, desc:r['Item Description']==='(unknown item)'?'':r['Item Description'], note:r.Notes.replace(/^UNKNOWN LOG( \[[A-Z]+\])?:?\s*/,''), reason:/OVERAGE/.test(r.Notes)?'OVERAGE':'UNKNOWN', qty:Math.max(1,qf(r)), time:''});
+        const pre = storePrefix(r['Pile Code'].startsWith('MEN') ? 'MEN' : r.Store||r['Pile Code']); const pn = parseUnkNote(r.Notes);
+        unknowns.push({id:uid('u'), _r:sr, store:pre, pile:pre+'-UNKNOWN', upc:r.UPC, sku:r.SKU, desc:r['Item Description']==='(unknown item)'?'':r['Item Description'], note:pn.note, reason:pn.reason, qty:Math.max(1,qf(r)), first:pn.first, time:pn.time});
         continue; }
       r.id = uid('r'); if (sr) r._r = sr; r._o = {UPC:r.UPC, Notes:r.Notes};
       if (!digits(r.UPC) && r.SKU){ const k = Object.keys(state.skuMap).find(k => state.skuMap[k]===normSKU(r.SKU)); if (k){ r.UPC = k.length<12 ? k.padStart(12,'0') : k; rep.mappedFromLearned++; } }
@@ -369,12 +394,44 @@ const Core = (() => {
       rows.push(r); }
     if (sci) rep.warnings.push(sci+' UPC value(s) look damaged by Excel scientific notation (e.g. 1.23E+11). Format the UPC column as Text.');
     rows.forEach(r => { if (digits(r.UPC) && normSKU(r.SKU)) state.skuMap[gtinKey(r.UPC)] = normSKU(r.SKU); });
-    state.rows = rows; state.unknowns = unknowns; state.actions = []; state.delRows = [];
-    rep.rows = rows.length; rep.unknowns = unknowns.length; return rep;
+    if (opts.merge && state.rows.length) mergeInto(state, rows, unknowns, rep);
+    else { state.rows = rows; state.unknowns = unknowns; }
+    state.actions = []; state.delRows = [];
+    rep.rows = state.rows.length; rep.unknowns = state.unknowns.length; markResolved(state); rep.nowMatch = state.unknowns.filter(u => u.resolved).length; return rep;
   }
-  function importCSV(state, text, name){ const rep = importGrid(state, parseCSV(text), null); state.src = {kind:'csv', name:name||'master-list.csv'}; return rep; }
+  // Update from a newer copy of the spreadsheet: the file decides which lines exist and their UPC/SKU;
+  // counts never go down (keep the higher of phone vs file), barcodes learned on the phone are kept,
+  // and unknown-log entries are combined by barcode so nothing is listed twice.
+  function mergeInto(state, rows, unknowns, rep){
+    const old = new Map(); const seen = {};
+    state.rows.forEach(r => { const k = rowKey(r); seen[k] = (seen[k]||0)+1; old.set(k+'#'+seen[k], r); });
+    const seen2 = {}; let kept = 0, upcKept = 0, matched = 0;
+    rows.forEach(r => { const k = rowKey(r); seen2[k] = (seen2[k]||0)+1; const o = old.get(k+'#'+seen2[k]); if (!o) return; matched++; old.delete(k+'#'+seen2[k]);
+      if (qf(o) > qf(r)) { const st = o.Status; setFound(r, qf(o)); r.Status = st; kept++; }
+      if (!digits(r.UPC) && digits(o.UPC)) { r.UPC = o.UPC; upcKept++; } });
+    const lost = [...old.values()].filter(o => qf(o) > 0).length;
+    const byKey = new Map(); unknowns.forEach(u => byKey.set(unkKey(u), u));
+    let unkMerged = 0;
+    state.unknowns.forEach(u => { const k = unkKey(u); const f = byKey.get(k);
+      if (f){ unkMerged++; f.qty = Math.max(f.qty||1, u.qty||1); f.store = u.store; f.pile = u.pile; f.desc = u.desc || f.desc; f.note = u.note || f.note; f.first = f.first || u.first; if ((u.time||'') > (f.time||'')) f.time = u.time; }
+      else { const c = Object.assign({}, u); delete c._r; byKey.set(k, c); } });
+    state.rows = rows; state.unknowns = [...byKey.values()];
+    rep.merge = {matched, newLines: rows.length - matched, countsKeptFromPhone: kept, learnedUpcsKept: upcKept, linesWithCountsMissingFromFile: lost, unknownsCombined: unkMerged};
+    if (lost) rep.warnings.push(lost + ' line(s) that had counts on this phone are not in the new file, so those counts were dropped.');
+  }
+  // an unknown-log entry whose barcode now matches a receipt line (e.g. after the spreadsheet got its UPC)
+  function markResolved(state){ state.unknowns.forEach(u => { const code = u.upc || u.sku; if (!code || u.reason==='OVERAGE') { delete u.resolved; return; }
+      const {cands} = findCandidates(state, code); const p = pickDefault(cands) || cands[0]; if (p) u.resolved = p['Pile Code']; else delete u.resolved; }); }
+  function importCSV(state, text, name, opts){ const rep = importGrid(state, parseCSV(text), null, opts); state.src = {kind:'csv', name:name||'master-list.csv'}; return rep; }
 
-  function unknownRecord(u){ return {'Store':storeName(u.store),'Pile Code':u.pile,'Purchase Date':'','Receipt/Order #':'','Item Description':u.desc||'(unknown item)','UPC':u.upc||'','SKU':u.sku||'','Qty Purchased':'0','Unit Price':'','Line Total':'','Qty Found in Garage':String(u.qty||1),'Qty Remaining':'0','Status':'Unknown','Receipt File':'','Notes':('UNKNOWN LOG ['+(u.reason||'UNKNOWN')+']: '+[u.time,u.note].filter(Boolean).join(' ')).trim()}; }
+  function unknownRecord(u){ return {'Store':storeName(u.store),'Pile Code':u.pile,'Purchase Date':'','Receipt/Order #':'','Item Description':u.desc||'(unknown item)','UPC':u.upc||'','SKU':u.sku||'','Qty Purchased':'0','Unit Price':'','Line Total':'','Qty Found in Garage':String(u.qty||1),'Qty Remaining':'0','Status':'Unknown','Receipt File':'','Notes':unkNote(u)}; }
+  const unkNote = u => ('UNKNOWN LOG [' + (u.reason||'UNKNOWN') + ']' + (u.first ? ' first ' + u.first : '') + (u.time && u.time!==u.first ? ' · last ' + u.time : '') + (u.note ? ': ' + u.note : '')).trim();
+  // the separate list Tarder works from: one row per barcode
+  const UNK_COLS = ['Barcode (UPC)','Qty Scanned','Store','Unknown Pile','First Scanned','Last Scanned','Reason','Description','Note','Resolved SKU','Resolved Pile Code'];
+  function exportUnknownsCSV(state){ const xl = !!state.settings.xlSafe; const code = v => (xl && v) ? '="'+v+'"' : (v||'');
+    const lines = [UNK_COLS.map(csvField).join(',')];
+    state.unknowns.slice().sort((a,b) => (a.store+a.first).localeCompare(b.store+b.first)).forEach(u => lines.push([code(u.upc || u.sku), u.qty||1, storeName(u.store), u.pile, u.first||u.time||'', u.time||u.first||'', u.reason||'UNKNOWN', u.desc, u.note, '', u.resolved||''].map(csvField).join(',')));
+    return lines.join('\r\n') + '\r\n'; }
   function exportCSV(state){ const xl = !!state.settings.xlSafe; const codeOut = v => (xl && v) ? '="'+v+'"' : v;
     const lines = [COLS.map(csvField).join(',')];
     state.rows.forEach(r => lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(r[c]||'') : (r[c]||''))).join(',')));
@@ -410,26 +467,39 @@ const Core = (() => {
     const a = mkAct('count', code); if (lrn) learn(state, a, code, lrn.sku, lrn.rowId); snap(state, a, r); setFound(r, qf(r)+1); a.rowId = r.id; return pushAct(state, a); }
   function logUnknown(state, o){ const a = mkAct(o.reason==='OVERAGE'?'over':'unknown', o.upc||o.sku||'');
     if (o.learn) learn(state, a, o.upc, o.learn.sku, o.learn.rowId);
-    const pre = o.store==='MEN'?'MEN':'HD'; const u = {id:uid('u'), store:pre, pile:pre+'-UNKNOWN', upc:o.upc||'', sku:o.sku||'', desc:o.desc||'', note:o.note||'', reason:o.reason||'UNKNOWN', qty:1, time:o.time||''};
+    const pre = o.store==='MEN'?'MEN':'HD'; const u = {id:uid('u'), store:pre, pile:pre+'-UNKNOWN', upc:o.upc||'', sku:o.sku||'', desc:o.desc||'', note:o.note||'', reason:o.reason||'UNKNOWN', qty:1, first:o.time||'', time:o.time||''};
+    const same = (u.upc || u.sku) ? state.unknowns.find(x => unkKey(x) === unkKey(u)) : null;
+    if (same){ a.unkInc = {id:same.id, qty:same.qty||1, time:same.time}; same.qty = (same.qty||1) + 1; if (o.time) same.time = o.time; if (o.desc && !same.desc) same.desc = o.desc; a.unkId = same.id; return {act:pushAct(state, a), entry:same, repeat:true}; }
     state.unknowns.push(u); a.unkAdded.push(u.id); a.unkId = u.id; return {act:pushAct(state, a), entry:u}; }
+  // sorting the Unknown pile: take one unit off an unknown entry and count it on its receipt line
+  function sortFromUnknown(state, uid_, opts){ const u = state.unknowns.find(x => x.id===uid_); if (!u) return null; const code = u.upc || u.sku;
+    const {cands, via} = findCandidates(state, code); const pick = pickDefault(cands); if (!pick) return {kind: cands.length ? 'full' : 'nomatch', cands};
+    const act = countOn(state, pick.id, code, null); act.unkInc = {id:u.id, qty:u.qty||1, time:u.time, removed:(u.qty||1)<=1 ? Object.assign({}, u) : null};
+    if ((u.qty||1) <= 1){ state.unknowns = state.unknowns.filter(x => x!==u); if (u._r) (state.delRows = state.delRows||[]).push(u._r); } else u.qty = u.qty - 1;
+    return {kind:'match', row:pick, cands, via, act, fromUnknown:true, left: state.unknowns.includes(u) ? u.qty : 0, unk:u}; }
+  const unknownFor = (state, code) => { const d = digits(code), k = d ? 'u'+gtinKey(d) : 's'+normSKU(code); return state.unknowns.find(u => u.reason!=='OVERAGE' && (digits(u.upc) ? 'u'+gtinKey(u.upc) : 's'+normSKU(u.sku)) === k) || null; };
   function undo(state, a){ if (!a || a.undone) return false;
     a.rowsBefore.forEach(b => { const r = state.rows.find(x=>x.id===b.id); if (r){ r['Qty Found in Garage']=b.found; r['Qty Remaining']=b.rem; r.Status=b.status; r.UPC=b.upc; } });
     state.unknowns = state.unknowns.filter(u => !a.unkAdded.includes(u.id));
+    if (a.unkInc){ let u = state.unknowns.find(x => x.id===a.unkInc.id); if (!u && a.unkInc.removed){ u = a.unkInc.removed; state.unknowns.push(u); if (u._r && state.delRows) state.delRows = state.delRows.filter(n => n!==u._r); } if (u){ u.qty = a.unkInc.qty; u.time = a.unkInc.time; } }
     Object.keys(a.mapBefore).forEach(k => { if (a.mapBefore[k]==null) delete state.skuMap[k]; else state.skuMap[k] = a.mapBefore[k]; });
     a.undone = true; state.actions = state.actions.filter(x => x!==a); return true; }
   function switchPile(state, a, toId){ const to = state.rows.find(r=>r.id===toId); if (!to || rem(to)<=0) return null;
     const lrn = a.learn; undo(state, a); return countOn(state, toId, a.code, lrn); }
 
   function scan(state, code, opts){ opts = opts||{}; const raw = unwrapXL(code).trim(); if (!raw) return null;
+    if (opts.sortUnknown){ const u = unknownFor(state, raw); if (u){ const r = sortFromUnknown(state, u.id, opts); if (r && r.kind==='match') return r;
+        if (r && r.kind==='full') return {kind:'over', cands:r.cands, via:[], act:null, entry:u, stay:true};
+        return {kind:'unknown', act:null, entry:u, code:raw, stay:true}; } }
     const {cands, via} = findCandidates(state, raw);
     if (cands.length){ const pick = pickDefault(cands);
       if (pick){ const act = countOn(state, pick.id, raw, null); return {kind:'match', row:pick, cands, via, act}; }
-      const {act, entry} = logUnknown(state, {store:storePrefix(cands[0].Store), upc:digits(raw)&&!via.includes('sku')?raw:'', sku:via.includes('sku')?raw:'', desc:cands[0]['Item Description'], reason:'OVERAGE', time:opts.time});
-      return {kind:'over', cands, via, act, entry}; }
+      const {act, entry, repeat} = logUnknown(state, {store:storePrefix(cands[0].Store), upc:digits(raw)&&!via.includes('sku')?raw:'', sku:via.includes('sku')?raw:'', desc:cands[0]['Item Description'], reason:'OVERAGE', time:opts.time});
+      return {kind:'over', cands, via, act, entry, repeat}; }
     const d = digits(raw);
     if (opts.skuPrompt!==false && d.length>=8 && linkable(state).length) return {kind:'needsku', code:raw};
-    const {act, entry} = logUnknown(state, {store:opts.unkStore||state.settings.unkStore, upc:d.length>=8?raw:'', sku:d.length>=8?'':raw, reason:'UNKNOWN', time:opts.time});
-    return {kind:'unknown', act, entry, code:raw}; }
+    const {act, entry, repeat} = logUnknown(state, {store:opts.unkStore||state.settings.unkStore, upc:d.length>=8?raw:'', sku:d.length>=8?'':raw, reason:'UNKNOWN', time:opts.time});
+    return {kind:'unknown', act, entry, code:raw, repeat}; }
   // answer to the "no match" prompt: a typed SKU, or a specific line the user picked
   function skuAnswer(state, code, sku, opts){ opts=opts||{}; const cands = sortCands(rowsBySku(state, sku)); if (!cands.length) return {kind:'skumiss'};
     const pick = pickDefault(cands);
@@ -511,7 +581,7 @@ const Core = (() => {
       const dc = cols['Purchase Date']; if (dc) for (let i=h+1;i<grid.length;i++){ const v = grid[i][dc-1]; if (/^\d{5}(\.\d+)?$/.test(v)){ const d = new Date(Date.UTC(1899,11,30) + Math.floor(+v)*864e5); grid[i][dc-1] = d.toISOString().slice(0,10); } }
       return {grid, rowNums, meta:{sheet:sh.name, path:sh.path, cols, styles, headerRow:rowNums[h]}}; }
     throw new Error('No sheet with a "Pile Code" header row was found in this workbook.'); }
-  async function importXlsx(state, buf, name){ const {grid, rowNums, meta} = await readXlsx(buf); const rep = importGrid(state, grid, rowNums); state.src = Object.assign({kind:'xlsx', name:name||'store-returns-master.xlsx'}, meta); rep.sheet = meta.sheet; return rep; }
+  async function importXlsx(state, buf, name, opts){ const {grid, rowNums, meta} = await readXlsx(buf); const rep = importGrid(state, grid, rowNums, opts); state.src = Object.assign({kind:'xlsx', name:name||'store-returns-master.xlsx'}, meta); rep.sheet = meta.sheet; return rep; }
 
   function cellXml(ref, s, kind, v){ const sa = s ? ' s="'+s+'"' : '';
     if (kind==='n') return v==='' || v==null ? `<c r="${ref}"${sa}/>` : `<c r="${ref}"${sa}><v>${xes(v)}</v></c>`;
@@ -586,7 +656,7 @@ const Core = (() => {
     const rr = runs.slice().reverse(); const darkFirstR = ((runs.length-1)%2===0) ? darkFirst : !darkFirst;
     return tryRuns(rr, darkFirstR); }
 
-  return {COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
+  return {UNK_COLS, exportUnknownsCSV, sortFromUnknown, unknownFor, markResolved, mergeInto, rowKey, COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
 })();
 </script>
 
@@ -671,11 +741,19 @@ function go(v){ view = v; $$('[data-view]').forEach(s => s.classList.toggle('hid
 $$('#tabs button').forEach(b => b.onclick = () => go(b.dataset.tab));
 
 function renderStats(){ let found=0, left=0; S.rows.forEach(r => { if (!Core.isItem(r)) return; found+=Math.min(Core.qf(r),Core.qp(r)); if (Core.rem(r)>0) left++; }); found=Core.fmtQ(found);
+  const unk = S.unknowns.reduce((n,u)=>n+(u.qty||1),0); $$('[data-badge]').forEach(b => { b.textContent = unk>999?'999+':unk; b.classList.toggle('hidden', !unk); });
+  $('#skipToggle').setAttribute('aria-checked', !!S.settings.skipSku);
+  if (S.unknowns.length < 600) Core.markResolved(S); const ready = S.unknowns.filter(u => u.resolved).reduce((n,u)=>n+(u.qty||1),0); const sb = $('#sortBar');
+  if (!ready && S.sortMode) S.sortMode = false;
+  sb.classList.toggle('hidden', !ready); sb.innerHTML = S.sortMode ? `<b>SORTING THE UNKNOWN PILE</b> — scan items from the Unknown pile; each one is moved to its receipt pile. ${ready} left that match. <u>Tap to stop.</u>` : `<b>${ready} item(s) in the Unknown pile now match receipts.</b> Tap to sort the Unknown pile.`;
+  sb.style.background = S.sortMode ? '#5b1fa8' : '#2a0f4a';
   const ub = $('#unsavedBar'); const real = S.src && S.rows.some(r => !isSampleRow(r)); ub.classList.toggle('hidden', !(real && S.unsaved));
   if (real && S.unsaved) ub.textContent = S.unsaved + ' change(s) not yet saved to ' + (S.src.name||'your spreadsheet') + ' — tap to save';
   $('#stUnits').textContent = found; $('#stLeft').textContent = left; $('#stUnk').textContent = S.unknowns.reduce((s,u)=>s+(u.qty||1),0);
   $('#sampleBanner').classList.toggle('hidden', !S.rows.some(isSampleRow));
   $('#unkHD').setAttribute('aria-pressed', S.settings.unkStore==='HD'); $('#unkMEN').setAttribute('aria-pressed', S.settings.unkStore==='MEN'); }
+$('#skipToggle').onclick = () => { S.settings.skipSku = !S.settings.skipSku; save(true); renderStats(); toast(S.settings.skipSku ? 'Unknown mode ON: no SKU prompt' : 'SKU prompt ON for unmatched barcodes'); };
+$('#sortBar').onclick = () => { S.sortMode = !S.sortMode; save(true); renderStats(); toast(S.sortMode ? 'Sorting the Unknown pile' : 'Normal scanning'); };
 $('#unkHD').onclick = () => { S.settings.unkStore='HD'; save(); renderStats(); };
 $('#unkMEN').onclick = () => { S.settings.unkStore='MEN'; save(); renderStats(); };
 
@@ -687,33 +765,33 @@ function fitPile(){ const el = $('#resPile'); el.style.fontSize = '100px'; const
 function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
   const row = r.kind==='match' ? S.rows.find(x=>x.id===r.act.rowId) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
   $('#resAlt').classList.add('hidden'); $('#resAlt').innerHTML='';
-  if (row){ $('#resKind').textContent = r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
+  if (row){ $('#resKind').textContent = r.fromUnknown ? 'FROM UNKNOWN PILE → MOVE TO' : r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
     $('#resPile').innerHTML = '<span>'+esc(row['Pile Code'])+'</span>';
     $('#resSub').textContent = row.Store + ' · ' + row['Purchase Date'];
     $('#resCount').textContent = Core.qf(row) + ' of ' + Core.qp(row);
     $('#resItem').textContent = row['Item Description'];
     $('#resMeta').innerHTML = esc('Receipt ' + row['Receipt/Order #'] + ' · paid ' + money2(Core.money(row['Unit Price'])) + ' ea' + (row.UPC?' · UPC '+row.UPC:'') + (row.SKU?' · SKU '+row.SKU:''));
     const others = r.cands.filter(c => c.id!==row.id); const skipped = r.cands.filter(c => c.id!==row.id && Core.sortDate(c['Purchase Date']) < Core.sortDate(row['Purchase Date']));
-    $('#resMsg').textContent = r.via && r.via.includes('sku-learned') ? 'Barcode ' + r.act.code + ' now linked to SKU ' + row.SKU + ' — next scan matches directly.' : others.length ? (others.length+1)+' receipts have this item — counted on the oldest with qty left'+(skipped.length?' ('+skipped.length+' older full)':'')+'.' : '';
+    $('#resMsg').textContent = r.fromUnknown ? (r.left ? r.left + ' more of this barcode still in the Unknown pile.' : 'Last one of this barcode — it is off the unknown list.') : r.via && r.via.includes('sku-learned') ? 'Barcode ' + r.act.code + ' now linked to SKU ' + row.SKU + ' — next scan matches directly.' : others.length ? (others.length+1)+' receipts have this item — counted on the oldest with qty left'+(skipped.length?' ('+skipped.length+' older full)':'')+'.' : '';
   } else if (u){ $('#resKind').textContent = r.kind==='over' ? 'OVER QUANTITY' : 'UNKNOWN';
     $('#resPile').innerHTML = '<span>'+esc(u.pile)+'</span>';
     $('#resSub').textContent = r.kind==='over' ? 'All '+r.cands.length+' receipt line(s) already full' : 'No receipt line matches';
-    $('#resCount').textContent = r.kind==='over' ? r.cands.reduce((s,c)=>s+Core.qf(c),0)+' of '+r.cands.reduce((s,c)=>s+Core.qp(c),0) : '';
+    $('#resCount').textContent = r.kind==='over' ? r.cands.reduce((s,c)=>s+Core.qf(c),0)+' of '+r.cands.reduce((s,c)=>s+Core.qp(c),0) : '×' + (u.qty||1) + ' in pile';
     $('#resItem').textContent = u.desc || (u.upc ? 'UPC ' + u.upc : u.sku ? 'Code ' + u.sku : 'Loose item');
     $('#resMeta').textContent = (u.upc&&u.desc?'UPC '+u.upc:'') + (u.note?' · '+u.note:'');
-    $('#resMsg').textContent = r.kind==='over' ? 'Not added to any receipt count. Logged to the overage list instead.' : 'Logged to the unknown list. Switch store below if needed.';
+    $('#resMsg').textContent = r.stay && r.kind==='unknown' ? 'Still no receipt match — leave it in the Unknown pile (not counted again).' : r.stay ? 'Every receipt line for this item is full — leave it in the Unknown pile.' : r.kind==='over' ? 'Not added to any receipt count. Logged to the overage list instead.' : r.repeat ? 'Same barcode as before — now ' + (u.qty||1) + ' of these in the Unknown pile.' : 'Logged to the unknown list. Switch store below if needed.';
   }
   const B = [];
   if (row){ const rf = receiptForRow(row); const others = r.cands.filter(c=>c.id!==row.id);
     B.push(`<button class="pri" data-a="view" ${rf?'':'disabled'}>${rf?'View receipt':'No receipt file attached'}</button>`);
     if (others.length) B.push(`<button data-a="switch">Switch pile (${others.length})</button>`);
     B.push(`<button data-a="undo">Undo</button>`, `<button data-a="adjust">Adjust qty</button>`, `<button data-a="print" ${rf?'':'disabled'}>Print receipt</button>`, `<button data-a="label">Print pile label</button>`, `<button data-a="next" class="wide">Scan next</button>`);
-  } else { B.push(`<button data-a="hd">HD-UNKNOWN</button>`, `<button data-a="men">MEN-UNKNOWN</button>`, `<button data-a="note">Add note / name</button>`, `<button data-a="undo">Undo</button>`, `<button data-a="next" class="pri">Scan next</button>`); }
+  } else { B.push(`<button data-a="hd">HD-UNKNOWN</button>`, `<button data-a="men">MEN-UNKNOWN</button>`, `<button data-a="note">Add note / name</button>`, `<button data-a="undo" ${r.act?'':'disabled'}>Undo</button>`, `<button data-a="next" class="pri">Scan next</button>`); }
   $('#resBtns').innerHTML = B.join('');
   $('#resBtns button[data-a=hd]')?.style.setProperty('outline', u&&u.store==='HD'?'4px solid #fff':'none');
   $('#resBtns button[data-a=men]')?.style.setProperty('outline', u&&u.store==='MEN'?'4px solid #fff':'none');
   requestAnimationFrame(fitPile);
-  startResTimer(r.kind==='match' ? S.settings.delay : Math.max(3, S.settings.delay*2));
+  startResTimer(r.kind==='match' || (r.kind==='unknown' && S.settings.skipSku) ? S.settings.delay : Math.max(3, S.settings.delay*2));
   renderStats(); }
 function startResTimer(sec){ clearTimeout(resTimer); const bar = $('#resTimer i'); $('#resTimer').classList.remove('hidden');
   bar.style.transition='none'; bar.style.transform='scaleX(1)'; void bar.offsetWidth; bar.style.transition='transform '+sec+'s linear'; bar.style.transform='scaleX(0)';
@@ -743,7 +821,7 @@ window.addEventListener('resize', () => resOpen && fitPile());
 const nowStamp = () => { const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); };
 function handleCode(code, manual){
   if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
-  const r = Core.scan(S, code, {time:nowStamp()}); if (!r) return; save();
+  const r = Core.scan(S, code, {time:nowStamp(), skuPrompt:!S.settings.skipSku, sortUnknown:!!S.sortMode}); if (!r) return; if (r.act) save(); else save(true);
   if (r.kind==='needsku'){ fx('needsku'); openSkuPrompt(r.code); return; }
   fx(r.kind==='match'?'match':r.kind==='over'?'over':'unknown'); showResult(r); }
 $('#manualForm').addEventListener('submit', e => { e.preventDefault(); unlockAudio(); const v = $('#manualCode').value.trim(); if (!v) return; $('#manualCode').value=''; $('#manualCode').blur(); handleCode(v, true); });
@@ -874,10 +952,12 @@ $('#itemSearch').addEventListener('input', renderItems); $('#itemFilter').addEve
 function renderItems(){ $('#segLines').setAttribute('aria-pressed', itemMode==='lines'); $('#segUnk').setAttribute('aria-pressed', itemMode==='unk'); $('#itemFilter').classList.toggle('hidden', itemMode!=='lines');
   const q = $('#itemSearch').value.trim().toLowerCase(); const qd = Core.digits(q); const qk = qd ? Core.gtinKey(qd) : ''; const qs = Core.normSKU(q);
   const hit = (txt, upc, sku) => !q || txt.toLowerCase().includes(q) || (qd.length>=3 && (Core.gtinKey(upc).includes(qk) || Core.digits(upc).includes(qd))) || (qs && Core.normSKU(sku).includes(qs));
-  if (itemMode==='unk'){ const list = S.unknowns.filter(u => hit(u.desc+' '+u.note+' '+u.pile+' '+u.upc+' '+u.sku, u.upc, u.sku)).slice().reverse();
-    $('#itemCount').textContent = list.length + ' logged unknown/overage item(s)';
-    $('#itemList').innerHTML = list.map(u => `<div class="card item"><div class="desc">${esc(u.pile)} · ${esc(u.reason)}</div><div class="meta">${esc(u.desc||'(no description)')} ${u.upc?'· UPC '+esc(u.upc):''} ${u.sku?'· code '+esc(u.sku):''} ${u.note?'· '+esc(u.note):''} ${u.time?'· '+esc(u.time):''}</div>
-      <div class="cnt"><button data-u="edit" data-id="${esc(u.id)}" style="flex:1">Edit</button><button data-u="del" data-id="${esc(u.id)}" class="dang" style="flex:1">Delete</button></div></div>`).join('') || '<p class="mute">Nothing logged.</p>'; return; }
+  if (itemMode==='unk'){ Core.markResolved(S); const list = S.unknowns.filter(u => hit(u.desc+' '+u.note+' '+u.pile+' '+u.upc+' '+u.sku, u.upc, u.sku)).slice().sort((a,b) => (!!b.resolved - !!a.resolved) || String(b.time||'').localeCompare(String(a.time||'')));
+    const units = list.reduce((n,u)=>n+(u.qty||1),0);
+    $('#itemCount').textContent = list.length + ' barcode(s), ' + units + ' item(s) in the unknown / overage piles';
+    $('#itemList').innerHTML = list.map(u => `<div class="card item" ${u.resolved?'style="border-color:#b388ff"':''}><div class="desc">${esc(u.upc || u.sku || '(no code)')} <span class="tag" style="font-size:16px">×${u.qty||1}</span> ${u.reason==='OVERAGE'?'<span class="tag sku">overage</span>':''} ${u.resolved?'<span class="tag sample">now matches '+esc(u.resolved)+'</span>':''}</div>
+      <div class="meta">${esc(u.pile)} · ${esc(u.desc||'(no description)')} ${u.note?'· '+esc(u.note):''} · first ${esc(u.first||u.time||'?')}${u.time&&u.time!==u.first?' · last '+esc(u.time):''}</div>
+      <div class="cnt"><button data-u="store" data-id="${esc(u.id)}" style="flex:1">${u.store==='MEN'?'Menards':'Home Depot'} ⇄</button>${u.resolved?`<button data-u="move" data-id="${esc(u.id)}" class="pri" style="flex:1 1 100%;order:-1">Move 1 to ${esc(u.resolved)}</button>`:''}<button data-u="edit" data-id="${esc(u.id)}" style="flex:1">Edit</button><button data-u="del" data-id="${esc(u.id)}" class="dang" style="flex:none">Delete</button></div></div>`).join('') || '<p class="mute">Nothing logged.</p>'; return; }
   const f = $('#itemFilter').value;
   const list = S.rows.filter(r => hit([r['Item Description'],r['Pile Code'],r['Receipt/Order #'],r.Store,r.Notes,r.UPC,r.SKU].join(' '), r.UPC, r.SKU))
     .filter(r => f==='other' ? !Core.isItem(r) : Core.isItem(r) && (f==='all' || (f==='missing' && Core.rem(r)>0) || (f==='found' && Core.qf(r)>0) || (f==='nocode' && !Core.digits(r.UPC))));
@@ -892,6 +972,8 @@ $('#itemList').addEventListener('click', async e => { const b = e.target.closest
     const a = Core.mkAct('manual', ''); Core.snap(S, a, r); const n = Core.qf(r) + (b.dataset.r==='inc'?1:-1);
     if (n > Core.qp(r) && !(await ask('That would be more than purchased ('+Core.qp(r)+'). Count it anyway?', 'Count anyway'))) return;
     Core.setFound(r, n); a.rowId = r.id; Core.pushAct(S, a); save(); renderItems(); }
+  if (b.dataset.u==='store'){ const u = S.unknowns.find(x=>x.id===id); if (u){ u.store = u.store==='MEN'?'HD':'MEN'; u.pile = u.store+'-UNKNOWN'; save(); renderItems(); } return; }
+  if (b.dataset.u==='move'){ const r = Core.sortFromUnknown(S, id); if (r && r.kind==='match'){ save(); fx('match'); showResult(r); holdResult(); renderItems(); } else toast('Every receipt line for it is full — leave it in the Unknown pile'); return; }
   if (b.dataset.u==='del'){ if (await ask('Delete this logged item?','Delete')){ const du = S.unknowns.find(u=>u.id===id); if (du && du._r) (S.delRows = S.delRows||[]).push(du._r); S.unknowns = S.unknowns.filter(u=>u.id!==id); save(); renderItems(); } }
   if (b.dataset.u==='edit'){ const u = S.unknowns.find(x=>x.id===id); sheet(`<h3>Edit logged item</h3><label>Pile<select id="uP"><option ${u.store==='HD'?'selected':''} value="HD">HD-UNKNOWN</option><option ${u.store==='MEN'?'selected':''} value="MEN">MEN-UNKNOWN</option></select></label><label>Description<input id="uD" value="${esc(u.desc)}"></label><label>UPC<input id="uU" value="${esc(u.upc)}" inputmode="numeric"></label><label>Note<input id="uN" value="${esc(u.note)}"></label><label>Qty<input id="uQ" type="number" min="1" value="${u.qty||1}"></label><div class="row"><button id="uS" class="pri">Save</button></div>`, bx => {
     bx.querySelector('#uS').onclick = () => { u.store = bx.querySelector('#uP').value; u.pile = u.store+'-UNKNOWN'; u.desc = bx.querySelector('#uD').value.trim(); u.upc = bx.querySelector('#uU').value.trim(); u.note = bx.querySelector('#uN').value.trim(); u.qty = Math.max(1, parseInt(bx.querySelector('#uQ').value,10)||1); save(); closeSheet(); renderItems(); }; }); } });
@@ -926,24 +1008,35 @@ $('#rcptList').addEventListener('click', async e => { const b = e.target.closest
   if (b.dataset.f==='del' && await ask('Remove '+b.dataset.n+'?','Remove')){ await rDel(b.dataset.n); renderReceipts(); } });
 
 // ---------- data tab ----------
-function renderData(){ $('#srcInfo').innerHTML = S.src ? `Current list: <b>${esc(S.src.name)}</b> · ${S.rows.length} lines${S.unsaved?` · <span style="color:var(--warn)">${S.unsaved} unsaved change(s)</span>`:' · saved'}` : 'Showing SAMPLE data.'; $('#xlSafe').checked = !!S.settings.xlSafe; $('#setSound').checked = S.settings.sound; $('#setVib').checked = S.settings.vib; $('#setDelay').value = S.settings.delay; $('#setGap').value = S.settings.gap; }
+function renderData(){ const uu = S.unknowns.reduce((n,u)=>n+(u.qty||1),0); $('#unkSummary').textContent = S.unknowns.length ? `${S.unknowns.length} barcode(s), ${uu} item(s): ${S.unknowns.filter(u=>u.store==='MEN').length} Menards, ${S.unknowns.filter(u=>u.store!=='MEN').length} Home Depot.` : 'No unknowns logged yet.'; $('#setSkip').checked = !!S.settings.skipSku; $('#srcInfo').innerHTML = S.src ? `Current list: <b>${esc(S.src.name)}</b> · ${S.rows.length} lines${S.unsaved?` · <span style="color:var(--warn)">${S.unsaved} unsaved change(s)</span>`:' · saved'}` : 'Showing SAMPLE data.'; $('#xlSafe').checked = !!S.settings.xlSafe; $('#setSound').checked = S.settings.sound; $('#setVib').checked = S.settings.vib; $('#setDelay').value = S.settings.delay; $('#setGap').value = S.settings.gap; }
 $('#xlSafe').onchange = e => { S.settings.xlSafe = e.target.checked; save(); };
 $('#setSound').onchange = e => { S.settings.sound = e.target.checked; unlockAudio(); save(); };
-$('#setVib').onchange = e => { S.settings.vib = e.target.checked; save(); };
+$('#setVib').onchange = e => { S.settings.vib = e.target.checked; save(true); };
+$('#setSkip').onchange = e => { S.settings.skipSku = e.target.checked; save(true); renderStats(); };
+const ufname = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return `unknowns-for-tarder-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`; };
+$('#uExp').onclick = () => { const blob = new Blob([Core.exportUnknownsCSV(S)], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ufname(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); $('#uMsg').textContent = 'Downloaded ' + a.download + '.'; };
+$('#uShare').onclick = async () => { const file = new File([Core.exportUnknownsCSV(S)], ufname(), {type:'text/csv'}); try { if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title:file.name}); else $('#uMsg').textContent = 'Sharing files is not supported here — use Download.'; } catch(e){} };
+$('#uCopy').onclick = async () => { try { await navigator.clipboard.writeText(Core.exportUnknownsCSV(S)); $('#uMsg').textContent = 'Copied.'; } catch(e){ $('#uMsg').textContent = 'Clipboard blocked here — use Download.'; } };
 $('#setDelay').onchange = e => { S.settings.delay = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
 $('#setGap').onchange = e => { S.settings.gap = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
 $('#impBtn').onclick = () => $('#impInput').click();
 $('#impInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (!f) return;
-  const hasProgress = S.rows.some(r => Core.qf(r)>0 && !isSampleRow(r)) || S.unknowns.length;
-  if (hasProgress && !(await ask('Replace the current list and its progress with '+f.name+'? Export first if unsure.','Replace'))) return;
-  await openSpreadsheet(f); });
-async function openSpreadsheet(f){
-  try { let rep; if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) { const buf = await f.arrayBuffer(); rep = await Core.importXlsx(S, buf, f.name); await wbPut(buf); }
-    else { rep = Core.importCSV(S, await f.text(), f.name); WB.buf = null; }
-    S.unsaved = 0; save(true);
+  const mode = await chooseImportMode(f.name); if (!mode) return; await openSpreadsheet(f, mode); });
+// When the phone already has a real list, ask: update from the new copy (keep counts) or start over.
+function chooseImportMode(name){ const real = S.src && S.rows.some(r => !isSampleRow(r)); if (!real) return Promise.resolve('replace');
+  return new Promise(res => { sheet(`<h3>Open ${esc(name)}</h3><p class="small mute">The phone already has ${esc(S.src.name)} with ${S.rows.filter(r=>Core.qf(r)>0).length} counted lines and ${S.unknowns.length} unknown barcode(s).</p>
+    <button id="imU" class="pri" style="width:100%;margin-top:8px;text-align:left"><b>Update from this file (recommended)</b><br><span style="font-weight:400">Keeps every count and learned barcode on this phone, takes new UPCs/SKUs from the file, combines unknowns without duplicates.</span></button>
+    <button id="imR" class="dang" style="width:100%;margin-top:8px;text-align:left"><b>Replace</b><br><span style="font-weight:400">Use only what's in the file. Counts made on this phone since it was saved are lost.</span></button>
+    <button id="imC" style="width:100%;margin-top:8px">Cancel</button>`, b => { b.querySelector('#imU').onclick = () => { closeSheet(); res('merge'); }; b.querySelector('#imR').onclick = () => { closeSheet(); res('replace'); }; b.querySelector('#imC').onclick = () => { closeSheet(); res(null); }; }); }); }
+async function openSpreadsheet(f, mode){ const merge = mode==='merge'; const before = S.unknowns.length;
+  try { let rep; if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) { const buf = await f.arrayBuffer(); rep = await Core.importXlsx(S, buf, f.name, {merge}); await wbPut(buf); }
+    else { rep = Core.importCSV(S, await f.text(), f.name, {merge}); WB.buf = null; }
+    const m = rep.merge; S.unsaved = m ? (m.countsKeptFromPhone + S.unknowns.filter(u => !u._r).length) : 0; if (S.src.kind==='csv' && m) S.unsaved = m.countsKeptFromPhone; S.sortMode = false; save(true);
     $('#impReport').innerHTML = `<b style="color:var(--ok)">Opened ${esc(f.name)}${rep.sheet?' ('+esc(rep.sheet)+')':''}: ${rep.rows} lines</b>${rep.unknowns?`, ${rep.unknowns} logged unknowns`:''}.` +
       ` ${rep.rows - rep.nonItems} are items to find; ${rep.nonItems} fee/return lines are ignored.` + (rep.skuOnly+rep.noCode ? ` <span class="tag sku">${rep.skuOnly+rep.noCode} items have no UPC yet</span> — scan one and enter its SKU (or pick the line) and the barcode is learned.` : '') +
-      (rep.mappedFromLearned?` Filled ${rep.mappedFromLearned} UPC(s) from links you taught earlier.`:'') + rep.warnings.map(w=>`<p style="color:var(--warn)">⚠ ${esc(w)}</p>`).join('');
+      (rep.mappedFromLearned?` Filled ${rep.mappedFromLearned} UPC(s) from links you taught earlier.`:'') +
+      (rep.merge ? `<p><b>Updated, not replaced:</b> ${rep.merge.matched} lines matched; ${rep.merge.countsKeptFromPhone} line(s) kept the higher count from this phone; ${rep.merge.learnedUpcsKept} learned UPC(s) kept; ${rep.merge.unknownsCombined} unknown barcode(s) combined with the file's.</p>` : '') +
+      (rep.nowMatch ? `<p style="color:#d7c2ff"><b>${rep.nowMatch} unknown barcode(s) now match receipt lines.</b> On the Scan tab, tap the purple bar to sort the Unknown pile.</p>` : '') + rep.warnings.map(w=>`<p style="color:var(--warn)">⚠ ${esc(w)}</p>`).join('');
     renderStats(); renderData(); toast('Opened ' + f.name); return true; } catch(err){ $('#impReport').innerHTML = `<b style="color:var(--bad)">Could not open ${esc(f.name)}:</b> ${esc(err.message)}`; go('data'); return false; } }
 $('#unsavedBar').onclick = () => go('data');
 async function buildXlsx(){ const base = await wbGet(); if (!base || !S.src || S.src.kind!=='xlsx') { $('#xMsg').textContent = 'Open your .xlsx first (above). For a CSV list, use Export CSV.'; return null; }
@@ -982,7 +1075,9 @@ function renderInstall(){ const m = $('#installMsg'), b = $('#installBtn');
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; renderInstall(); });
 window.addEventListener('appinstalled', () => { deferredInstall = null; renderInstall(); toast('Installed — look for the Returns icon'); });
 $('#installBtn').onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch(e){} deferredInstall = null; renderInstall(); };
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { const hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => { reg.update().catch(()=>{}); }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) toast('App updated — it takes effect next time you open it'); }); }
 async function takeSharedFiles(){ if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
   history.replaceState(null, '', location.pathname);
   try { const box = await caches.open('share-inbox'); const keys = await box.keys(); let sheets = [], receipts = 0;
@@ -990,8 +1085,7 @@ async function takeSharedFiles(){ if (!new URLSearchParams(location.search).has(
       const f = new File([blob], name, {type: blob.type}); if (/\.(xlsx|csv)$/i.test(name)) sheets.push(f); else { await rPut(name, f, false); receipts++; } }
     if (receipts) toast(receipts + ' receipt file(s) attached');
     if (sheets.length){ const f = sheets[sheets.length-1];
-      if (S.unsaved && S.src && !(await ask('Open ' + f.name + '? It replaces the list on this phone, and ' + S.unsaved + ' change(s) have not been saved to your spreadsheet yet.', 'Open anyway'))) return;
-      await openSpreadsheet(f); }
+      const mode = await chooseImportMode(f.name); if (mode) await openSpreadsheet(f, mode); }
   } catch(e){ toast('Could not read the shared file'); } }
 
 (async () => { const had = load(); await rInit(); if (!had) await loadSample(); renderInstall(); await takeSharedFiles(); if (!storageOK) showStoreBanner('Browser storage is unavailable — progress will NOT survive closing this tab. Export the CSV often.'); renderStats(); })();
