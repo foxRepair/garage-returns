@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Garage Returns Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#000;--panel:#15171c;--panel2:#22252d;--ink:#fff;--mute:#b9bec9;--line:#3a3f4b;--acc:#ffd400;--ok:#00c853;--okd:#00391a;--warn:#ff9100;--warnd:#3d2200;--bad:#ff1744;--badd:#3b0010;--blue:#40a9ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom));overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:56px;border:2px solid var(--line);background:var(--panel2);border-radius:14px;padding:10px 16px;font-weight:700;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);color:#000;border-color:var(--acc)}
+button.dang{background:var(--badd);border-color:var(--bad)}
+button:disabled{opacity:.4}
+input,select,textarea{background:#0b0c10;border:2px solid var(--line);border-radius:12px;padding:12px;min-height:56px;width:100%;font-size:18px}
+h1,h2,h3{margin:.2em 0 .4em;line-height:1.1}
+h2{font-size:24px}h3{font-size:19px}
+.wrap{max-width:900px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-left)) 12px max(12px,env(safe-area-inset-right))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 auto}
+.mute{color:var(--mute)}.small{font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:13px;font-weight:700;background:var(--panel2);border:1px solid var(--line)}
+.tag.sku{background:#2b1d00;border-color:var(--warn);color:#ffc680}
+.tag.sample{background:#24004a;border-color:#b388ff;color:#d7c2ff}
+.bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#0b0c10;border-top:1px solid var(--line)}
+#tabs button{min-height:64px;padding:4px;font-size:15px;border-radius:12px}
+#tabs button[aria-selected=true]{background:var(--acc);color:#000;border-color:var(--acc)}
+#sampleBanner{background:#24004a;color:#e6d9ff;text-align:center;font-weight:700;padding:8px 12px;font-size:15px}
+</style>
+<div id="sampleBanner" class="hidden">SAMPLE DATA loaded — fake test rows. Remove it in Data before importing your real list.</div>
+<div id="storeBanner" class="hidden" style="background:var(--badd);padding:8px 12px;font-size:15px;text-align:center"></div>
+
+<!-- SCAN -->
+<style>
+#vidBox{position:relative;background:#111;border-radius:16px;overflow:hidden;aspect-ratio:4/3;max-height:52vh;width:100%}
+#vid{width:100%;height:100%;object-fit:cover;display:block}
+#reticle{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border:4px solid var(--acc);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.25);pointer-events:none}
+#camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--mute)}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#stats div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center}
+#stats b{display:block;font-size:26px}
+#manualForm{display:flex;gap:8px;margin-top:10px}
+#manualForm input{flex:1;font-size:22px;letter-spacing:.04em}
+#manualForm button{flex:none;min-width:96px}
+.seg{display:flex;border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:52px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#000}
+</style>
+<section id="v-scan" class="wrap" data-view>
+  <button id="unsavedBar" class="hidden" style="width:100%;margin-bottom:10px;background:#2b1d00;border-color:var(--warn);color:#ffd08a;text-align:left"></button>
+  <div id="vidBox">
+    <video id="vid" playsinline muted></video>
+    <div id="reticle" class="hidden"></div>
+    <div id="camMsg"><span>Camera off. Tap <b>Start camera</b> — it then scans continuously, no tapping per item.</span></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="camBtn" class="pri" style="flex:2">Start camera</button>
+    <button id="torchBtn" class="hidden">Torch</button>
+    <button id="undoLastBtn">Undo last</button>
+  </div>
+  <div id="stats"><div><b id="stUnits">0</b><span class="small mute">units found</span></div><div><b id="stLeft">0</b><span class="small mute">lines still missing</span></div><div><b id="stUnk">0</b><span class="small mute">unknown / over</span></div></div>
+  <form id="manualForm" autocomplete="off">
+    <input id="manualCode" inputmode="numeric" placeholder="Type UPC or SKU" aria-label="Type a UPC or SKU">
+    <button class="pri">Go</button>
+  </form>
+  <div class="row" style="margin-top:10px">
+    <button id="looseBtn">Loose / unknown item</button>
+  </div>
+  <div class="card small">
+    <div class="row" style="justify-content:space-between"><span><b>Unknown items go to:</b></span>
+      <div class="seg" style="flex:0 0 auto;min-width:180px"><button id="unkHD" aria-pressed="true">HD</button><button id="unkMEN" aria-pressed="false">MEN</button></div></div>
+    <p id="camInfo" class="mute" style="margin:.6em 0 0">Camera scanning needs HTTPS or localhost and a supported browser. Typing a UPC or SKU above always works.</p>
+  </div>
+</section>
+
+<!-- PILES -->
+<style>
+.pile{display:block}
+.pile .pc{font-size:28px;font-weight:900;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.pile .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pile .acts button{flex:1 1 140px;min-height:48px}
+#pileTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pileTotals div{background:var(--panel);border-radius:12px;padding:10px;text-align:center;border:1px solid var(--line)}
+#pileTotals b{display:block;font-size:22px}
+</style>
+<section id="v-piles" class="wrap hidden" data-view>
+  <h2>Piles</h2>
+  <div id="pileTotals"></div>
+  <input id="pileSearch" placeholder="Filter pile code, store or date" style="margin-top:10px">
+  <div id="pileList"></div>
+</section>
+
+<!-- ITEMS -->
+<style>
+.item .desc{font-weight:800;font-size:18px}
+.item .meta{font-size:14px;color:var(--mute);margin-top:2px;word-break:break-word}
+.item .cnt{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.item .cnt button{min-width:56px;flex:none}
+.item .cnt b{font-size:22px;min-width:70px;text-align:center}
+</style>
+<section id="v-items" class="wrap hidden" data-view>
+  <h2>Items</h2>
+  <div class="seg" style="margin-bottom:10px"><button id="segLines" aria-pressed="true">Receipt lines</button><button id="segUnk" aria-pressed="false">Unknown / overage</button></div>
+  <input id="itemSearch" placeholder="Search description, UPC, SKU, receipt #" inputmode="search">
+  <div class="row" style="margin-top:8px">
+    <select id="itemFilter" aria-label="Filter"><option value="all">All lines</option><option value="missing">Still missing</option><option value="found">Has found</option><option value="nocode">No UPC yet (barcode can't match)</option><option value="other">Fees &amp; return lines (ignored)</option></select>
+  </div>
+  <p id="itemCount" class="small mute"></p>
+  <div id="itemList"></div>
+</section>
+
+<!-- RECEIPTS -->
+<section id="v-receipts" class="wrap hidden" data-view>
+  <h2>Receipts</h2>
+  <p class="mute small">Attach the saved receipt files (PDF or image). Name each by its pile code, e.g. <b>HD-20250314-01.pdf</b>. A line links to its receipt through the <b>Receipt File</b> column, or by pile code if that's blank.</p>
+  <label class="row"><button id="addRcptBtn" class="pri">Attach receipt files…</button></label>
+  <input id="rcptInput" type="file" accept="application/pdf,image/*" multiple class="hidden">
+  <p id="rcptMode" class="small"></p>
+  <h3>Missing receipts</h3><div id="rcptMissing" class="small"></div>
+  <h3 style="margin-top:16px">Attached</h3><div id="rcptList"></div>
+</section>
+
+<!-- DATA -->
+<section id="v-data" class="wrap hidden" data-view>
+  <h2>Data</h2>
+  <div class="card" id="installCard">
+    <h3>Install on this phone</h3>
+    <p id="installMsg" class="small mute"></p>
+    <button id="installBtn" class="pri hidden" style="width:100%">Install app</button>
+  </div>
+  <div class="card">
+    <h3>Open your spreadsheet</h3>
+    <p class="small mute">Pick <b>store-returns-master.xlsx</b> (from Downloads, Drive, or an email attachment) or a CSV of the Master List. Opening replaces the list on this phone; learned barcode links and receipts are kept.</p>
+    <p id="srcInfo" class="small"></p>
+    <button id="impBtn" class="pri" style="width:100%">Open .xlsx or .csv…</button>
+    <input id="impInput" type="file" accept=".xlsx,.csv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden">
+    <div id="impReport" class="small" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h3>Save back to your spreadsheet</h3>
+    <p class="small mute">Writes your .xlsx back with only Qty Found, Qty Remaining, Status, learned UPCs and Notes changed. The Receipts and How-to sheets, formulas, formatting and filters stay as they were. Unknown/overage items are added at the bottom as Status = Unknown rows.</p>
+    <div class="row"><button id="xSave" class="pri">Save .xlsx</button><button id="xShare">Share .xlsx to Drive / email…</button></div>
+    <p id="xMsg" class="small mute"></p>
+    <h3 style="margin-top:14px">Or export CSV</h3>
+    <p class="small mute">Same 15 columns, UPCs kept as text with leading zeros, unknowns as extra rows.</p>
+    <label class="row small" style="gap:8px;margin-bottom:8px"><input type="checkbox" id="xlSafe" style="width:28px;min-height:28px;flex:none"> <span>Excel-safe codes (writes ="012345678905" so Excel can't strip zeros). This tool reads it back fine.</span></label>
+    <div class="row"><button id="expBtn" class="pri">Download CSV</button><button id="shareBtn">Share…</button><button id="copyBtn">Copy CSV</button></div>
+    <p id="expMsg" class="small mute"></p>
+  </div>
+  <div class="card">
+    <h3>Sample data</h3>
+    <div class="row"><button id="loadSample">Load SAMPLE</button><button id="rmSample">Remove SAMPLE</button></div>
+  </div>
+  <div class="card">
+    <h3>Settings</h3>
+    <label class="row small" style="gap:8px"><input type="checkbox" id="setSound" style="width:28px;min-height:28px;flex:none"> Sounds</label>
+    <label class="row small" style="gap:8px"><input type="checkbox" id="setVib" style="width:28px;min-height:28px;flex:none"> Vibration (Android)</label>
+    <label class="small">Auto-return after a match (seconds)<input id="setDelay" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
+    <label class="small">Same barcode must leave view for (seconds) before it counts again<input id="setGap" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
+  </div>
+  <div class="card small">
+    <h3>Help</h3>
+    <p><b>Camera:</b> works in the installed app or any https:// page in Chrome on Android (built-in barcode reader). On iPhone and other browsers without that reader, the app uses its own simpler reader for UPC-A/EAN-13: hold the barcode level and filling most of the box. If the camera won't start at all (common when the file is opened straight from Downloads/Files), type codes — manual entry always works.</p>
+    <p><b>Flow:</b> each scan counts immediately on the oldest receipt line with quantity left and shows the pile. Use Switch pile on the result screen to move the count. A barcode with no match asks for the SKU on the label, or lets you search for the receipt line; once you answer, that barcode matches by itself next time. Fee and return lines (Qty −1) are never used as piles.</p>
+    <p>Everything stays on this device (browser storage). No accounts, no tracking.</p>
+  </div>
+  <div class="card"><h3>Reset</h3><button id="resetBtn" class="dang" style="width:100%">Erase all progress…</button></div>
+</section>
+
+<nav id="tabs" role="tablist">
+  <button data-tab="scan" aria-selected="true">Scan</button>
+  <button data-tab="piles" aria-selected="false">Piles</button>
+  <button data-tab="items" aria-selected="false">Items</button>
+  <button data-tab="receipts" aria-selected="false">Receipts</button>
+  <button data-tab="data" aria-selected="false">Data</button>
+</nav>
+
+<!-- RESULT OVERLAY -->
+<style>
+#res{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));overflow-y:auto;background:var(--okd)}
+#res.k-match{background:#003d1c}#res.k-over{background:#4a2600}#res.k-unknown{background:#4a0016}
+#resKind{font-size:clamp(22px,7vw,40px);font-weight:900;text-align:center;letter-spacing:.04em}
+#resPile{font-weight:900;text-align:center;white-space:nowrap;line-height:1;margin:6px 0;font-family:"Arial Narrow","Roboto Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;overflow:hidden}
+#resCount{font-size:clamp(34px,12vw,72px);font-weight:900;text-align:center;line-height:1}
+#resSub{font-size:clamp(18px,5vw,26px);text-align:center;font-weight:700}
+#resItem{font-size:clamp(18px,5vw,24px);text-align:center;margin:4px 0}
+#resMeta{text-align:center;color:#e6e6e6;font-size:15px}
+#resMsg{text-align:center;font-weight:800;font-size:18px;margin:6px 0;color:#ffe08a}
+#resBtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:auto;padding-top:10px}
+#resBtns button{min-height:64px;font-size:18px;background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.35)}
+#resBtns button.pri{background:var(--acc);color:#000;grid-column:1/-1}
+#resBtns button.wide{grid-column:1/-1}
+#resTimer{height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;margin-top:8px}
+#resTimer i{display:block;height:100%;width:100%;background:#fff;transform-origin:left}
+#resAlt{margin-top:8px}
+#resAlt button{width:100%;text-align:left;margin-top:6px;background:rgba(0,0,0,.4);min-height:64px}
+</style>
+<div id="res" class="hidden" role="dialog" aria-live="assertive">
+  <div id="resKind"></div>
+  <div id="resPile"></div>
+  <div id="resSub"></div>
+  <div id="resCount"></div>
+  <div id="resItem"></div>
+  <div id="resMeta"></div>
+  <div id="resMsg"></div>
+  <div id="resAlt" class="hidden"></div>
+  <div id="resTimer"><i></i></div>
+  <div id="resBtns"></div>
+</div>
+
+<!-- SKU PROMPT -->
+<style>
+#sku{position:fixed;inset:0;z-index:55;background:#1d1300;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));overflow-y:auto}
+#skuShow{font-size:clamp(34px,11vw,60px);font-weight:900;text-align:center;letter-spacing:.08em;background:#000;border:3px solid var(--warn);border-radius:14px;min-height:76px;padding:6px;font-variant-numeric:tabular-nums}
+#skuPad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+#skuPad button{min-height:70px;font-size:30px}
+#skuPad button.pri{font-size:22px}
+#skuLines button{width:100%;text-align:left;margin-top:6px;min-height:56px;font-size:16px}
+</style>
+<div id="sku" class="hidden" role="dialog">
+  <div style="text-align:center;font-weight:900;font-size:clamp(22px,6.5vw,34px);color:var(--warn)">No barcode match</div>
+  <div style="text-align:center;font-size:19px;font-weight:700">Enter the SKU from the label (Menards or Home Depot)</div>
+  <div id="skuCode" class="small mute" style="text-align:center;margin:4px 0 8px"></div>
+  <div id="skuShow"></div>
+  <div id="skuErr" style="text-align:center;color:#ff8a80;font-weight:800;min-height:1.4em"></div>
+  <div id="skuPad"></div>
+  <button id="skuSkip" class="dang" style="margin-top:10px;min-height:64px">Skip → Unknown pile</button>
+  <div style="margin-top:12px;font-weight:800">Or find the receipt line (<span id="skuN">0</span> lines have no UPC yet):</div>
+  <input id="skuFind" placeholder="Search name, pile, receipt #" style="margin-top:6px" autocomplete="off">
+  <div id="skuLines"></div>
+</div>
+
+<!-- GENERIC SHEET -->
+<style>
+#sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.75);display:flex;align-items:flex-end;justify-content:center}
+#sheetBox{background:var(--panel);width:100%;max-width:700px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));border-top:2px solid var(--line)}
+#sheetBox label{display:block;margin:8px 0;font-size:14px;color:var(--mute)}
+#sheetBox label input,#sheetBox label select,#sheetBox label textarea{margin-top:4px;color:var(--ink)}
+</style>
+<div id="sheet" class="hidden"><div id="sheetBox"></div></div>
+
+<!-- RECEIPT VIEWER -->
+<style>
+#rv{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column}
+#rvBanner{background:var(--acc);color:#000;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;font-size:15px;line-height:1.3}
+#rvBanner b{font-size:17px}
+#rvBody{flex:1;overflow:auto;background:#333;-webkit-overflow-scrolling:touch}
+#rvBody img{display:block;max-width:100%;margin:0 auto;background:#fff}
+#rvBody iframe{border:0;width:100%;height:100%;background:#fff}
+#rvBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#111}
+#rvBtns a,#rvBtns button{min-height:58px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);background:var(--panel2);border:2px solid var(--line);border-radius:14px;font-weight:700;font-size:16px}
+</style>
+<div id="rv" class="hidden" role="dialog">
+  <div id="rvBanner"></div>
+  <div id="rvBody"></div>
+  <div id="rvBtns"><button id="rvPrint">Print</button><a id="rvOpen" target="_blank" rel="noopener">Open full</a><button id="rvClose" class="pri" style="background:var(--acc);color:#000">Close</button></div>
+</div>
+
+<!-- PRINT AREA -->
+<style>
+#printArea{display:none}
+@media print{
+  body{background:#fff!important;color:#000!important;padding:0!important}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important;color:#000;font-family:Arial,Helvetica,sans-serif}
+  #printArea .pl{font-size:62pt;font-weight:900;line-height:1;margin:0 0 8pt;white-space:nowrap;letter-spacing:-1pt}
+  #printArea table{width:100%;border-collapse:collapse;font-size:11pt}
+  #printArea td,#printArea th{border:1px solid #000;padding:4pt;text-align:left}
+  #printArea .banner{border:3px solid #000;padding:8pt;margin-bottom:8pt;font-size:12pt;background:#fff59d}
+  #printArea img{max-width:100%}
+}
+</style>
+<div id="printArea"></div>
+
+<!-- CORE LOGIC (pure; no DOM) -->
+<script id="core">
+const Core = (() => {
+  const COLS = ['Store','Pile Code','Purchase Date','Receipt/Order #','Item Description','UPC','SKU','Qty Purchased','Unit Price','Line Total','Qty Found in Garage','Qty Remaining','Status','Receipt File','Notes'];
+  const STATUSES = ['Not found','Found','In pile','Returned','Unknown'];
+  const hkey = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const HMAP = {}; COLS.forEach(c => HMAP[hkey(c)] = c);
+  Object.assign(HMAP, {receipt:'Receipt/Order #',receiptnumber:'Receipt/Order #',ordernumber:'Receipt/Order #',receiptorder:'Receipt/Order #',description:'Item Description',qtyfound:'Qty Found in Garage',receiptfilename:'Receipt File'});
+
+  const digits = s => String(s==null?'':s).replace(/\D/g,'');
+  const unwrapXL = s => { s = String(s==null?'':s).trim(); const m = s.match(/^="(.*)"$/); return m ? m[1] : s; };
+  const gtinKey = s => { const d = digits(s); if (!d) return ''; return d.replace(/^0+/,'') || '0'; };
+  const normSKU = s => { const t = String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,''); return /^\d+$/.test(t) ? (t.replace(/^0+/,'')||'0') : t; };
+  function checkOK(d){ if(!/^\d+$/.test(d)||![8,12,13,14].includes(d.length)) return false; let s=0; const n=d.length; for(let i=0;i<n-1;i++){ const w=((n-1-i)%2===1)?3:1; s+=(+d[i])*w; } return (10-(s%10))%10 === +d[n-1]; }
+  function upcEtoA(e){ e = digits(e); if (e.length!==8 || (e[0]!=='0'&&e[0]!=='1')) return null; const d=e.split(''); const l=d[6]; let m,p;
+    if('012'.includes(l)){ m=d[1]+d[2]+l+'00'; p='00'+d[3]+d[4]+d[5]; }
+    else if(l==='3'){ m=d[1]+d[2]+d[3]+'00'; p='000'+d[4]+d[5]; }
+    else if(l==='4'){ m=d[1]+d[2]+d[3]+d[4]+'0'; p='0000'+d[5]; }
+    else { m=d[1]+d[2]+d[3]+d[4]+d[5]; p='0000'+l; }
+    return d[0]+m+p+d[7]; }
+  const toUPCA = d => (d.length===13 && d[0]==='0') ? d.slice(1) : d;
+  const num = s => { const n = parseFloat(String(s==null?'':s).replace(/[^0-9.\-]/g,'')); return isNaN(n)?0:n; };
+  const money = num;
+  const fmtQ = n => String(Math.round(n*100)/100);
+  function sortDate(s){ s=String(s||'').trim(); let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+    m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m){ const y=m[3].length===2?'20'+m[3]:m[3]; return y+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'); } return s || '9999'; }
+  const storePrefix = s => /men/i.test(String(s||'')) ? 'MEN' : 'HD';
+  const storeName = p => p==='MEN' ? 'Menards' : 'Home Depot';
+  let seq = 0; const uid = p => p + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2,6);
+
+  function parseCSV(text){ text = String(text).replace(/^﻿/,''); const out=[]; let row=[], f='', q=false;
+    for (let i=0;i<text.length;i++){ const c=text[i];
+      if (q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+      else if (c==='"') q=true; else if (c===','){ row.push(f); f=''; }
+      else if (c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(f); out.push(row); row=[]; f=''; }
+      else f+=c; }
+    if (f!==''||row.length){ row.push(f); out.push(row); }
+    return out.filter(r => r.some(x => String(x).trim()!==''));
+  }
+  const csvField = v => { v = v==null?'':String(v); return /[",\r\n]|^\s|\s$|^=/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+
+  // ----- rows -----
+  const qp = r => num(r['Qty Purchased']);
+  const qf = r => num(r['Qty Found in Garage']);
+  const rem = r => Math.max(0, qp(r) - qf(r));
+  // a line that can physically be in the garage: positive qty and not a fee/pickup/delivery line
+  const isItem = r => qp(r) > 0 && !/not a returnable/i.test(r.Notes||'');
+  function setFound(r, n){ n = Math.max(0, Math.round(n*100)/100); r['Qty Found in Garage'] = String(n); r['Qty Remaining'] = fmtQ(Math.max(0, qp(r)-n));
+    const s = r.Status || ''; if (n>0 && (s===''||s==='Not found'||s==='Unknown')) r.Status='Found'; else if (n===0 && s==='Found') r.Status='Not found'; }
+  const isSkuOnly = r => isItem(r) && !digits(r.UPC) && !!normSKU(r.SKU);
+  const isNoCode = r => isItem(r) && !digits(r.UPC) && !normSKU(r.SKU);
+  const linkable = state => state.rows.filter(r => isItem(r) && !digits(r.UPC));
+
+  function newState(){ return {v:3, rows:[], unknowns:[], skuMap:{}, actions:[], src:null, delRows:[], settings:{unkStore:'HD', sound:true, vib:true, delay:1.5, gap:1.5, xlSafe:false}}; }
+
+  // grid: array of arrays incl. header row; rowNums: sheet row number per grid row (xlsx) or null
+  function importGrid(state, grid, rowNums){
+    const rep = {rows:0, unknowns:0, warnings:[], skuOnly:0, noCode:0, nonItems:0, mappedFromLearned:0};
+    let h = grid.findIndex(r => r.some(c => hkey(c)==='pilecode')); if (h<0) throw new Error('No "Pile Code" column found.');
+    const head = grid[h].map(x => HMAP[hkey(x)] || null);
+    if (!head.includes('UPC') && !head.includes('SKU')) throw new Error('Need a UPC or SKU column.');
+    const extra = grid[h].filter((x,i)=>!head[i] && String(x).trim()); if (extra.length) rep.warnings.push('Ignored extra columns: '+extra.join(', '));
+    const rows=[], unknowns=[]; let sci=0;
+    for (let i=h+1;i<grid.length;i++){ const r={}; COLS.forEach(c=>r[c]='');
+      grid[i].forEach((v,j)=>{ if(head[j]) r[head[j]] = unwrapXL(v); });
+      if (!COLS.some(c => String(r[c]).trim())) continue;
+      const sr = rowNums ? rowNums[i] : null;
+      if (/e\+/i.test(r.UPC)) sci++;
+      if (/-UNKNOWN$/i.test(r['Pile Code'].trim()) && /unknown/i.test(r.Status)){
+        const pre = storePrefix(r.Store||r['Pile Code']);
+        unknowns.push({id:uid('u'), _r:sr, store:pre, pile:pre+'-UNKNOWN', upc:r.UPC, sku:r.SKU, desc:r['Item Description']==='(unknown item)'?'':r['Item Description'], note:r.Notes.replace(/^UNKNOWN LOG( \[[A-Z]+\])?:?\s*/,''), reason:/OVERAGE/.test(r.Notes)?'OVERAGE':'UNKNOWN', qty:Math.max(1,qf(r)), time:''});
+        continue; }
+      r.id = uid('r'); if (sr) r._r = sr; r._o = {UPC:r.UPC, Notes:r.Notes};
+      if (!digits(r.UPC) && r.SKU){ const k = Object.keys(state.skuMap).find(k => state.skuMap[k]===normSKU(r.SKU)); if (k){ r.UPC = k.length<12 ? k.padStart(12,'0') : k; rep.mappedFromLearned++; } }
+      if (!isItem(r)) rep.nonItems++; else if (isSkuOnly(r)) rep.skuOnly++; else if (isNoCode(r)) rep.noCode++;
+      if (!r.Status) r.Status = 'Not found';
+      const keepStatus = r.Status; setFound(r, qf(r)); if (qf(r)===0) r.Status = keepStatus==='Found' ? 'Not found' : keepStatus;
+      rows.push(r); }
+    if (sci) rep.warnings.push(sci+' UPC value(s) look damaged by Excel scientific notation (e.g. 1.23E+11). Format the UPC column as Text.');
+    rows.forEach(r => { if (digits(r.UPC) && normSKU(r.SKU)) state.skuMap[gtinKey(r.UPC)] = normSKU(r.SKU); });
+    state.rows = rows; state.unknowns = unknowns; state.actions = []; state.delRows = [];
+    rep.rows = rows.length; rep.unknowns = unknowns.length; return rep;
+  }
+  function importCSV(state, text, name){ const rep = importGrid(state, parseCSV(text), null); state.src = {kind:'csv', name:name||'master-list.csv'}; return rep; }
+
+  function unknownRecord(u){ return {'Store':storeName(u.store),'Pile Code':u.pile,'Purchase Date':'','Receipt/Order #':'','Item Description':u.desc||'(unknown item)','UPC':u.upc||'','SKU':u.sku||'','Qty Purchased':'0','Unit Price':'','Line Total':'','Qty Found in Garage':String(u.qty||1),'Qty Remaining':'0','Status':'Unknown','Receipt File':'','Notes':('UNKNOWN LOG ['+(u.reason||'UNKNOWN')+']: '+[u.time,u.note].filter(Boolean).join(' ')).trim()}; }
+  function exportCSV(state){ const xl = !!state.settings.xlSafe; const codeOut = v => (xl && v) ? '="'+v+'"' : v;
+    const lines = [COLS.map(csvField).join(',')];
+    state.rows.forEach(r => lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(r[c]||'') : (r[c]||''))).join(',')));
+    state.unknowns.forEach(u => { const o = unknownRecord(u); lines.push(COLS.map(c => csvField((c==='UPC'||c==='SKU') ? codeOut(o[c]) : o[c])).join(',')); });
+    return lines.join('\r\n') + '\r\n'; }
+
+  // ----- matching -----
+  function sortCands(list){ return list.slice().sort((a,b)=> sortDate(a['Purchase Date']).localeCompare(sortDate(b['Purchase Date'])) || String(a['Pile Code']).localeCompare(String(b['Pile Code']))); }
+  function rowsBySku(state, sku){ const k = normSKU(sku); if (!k) return []; return state.rows.filter(r => isItem(r) && normSKU(r.SKU)===k); }
+  function findCandidates(state, code){
+    const raw = unwrapXL(code); const d = digits(raw); const keys = new Set(); const via = new Set();
+    if (d){ keys.add(gtinKey(d)); const e = upcEtoA(d); if (e) keys.add(gtinKey(e)); }
+    const hit = new Map();
+    if (keys.size) state.rows.forEach(r => { if (!isItem(r)) return; const rk = gtinKey(r.UPC); if (rk && keys.has(rk)) { hit.set(r.id, r); via.add('upc'); }
+      else if (digits(r.UPC).length===8){ const e = upcEtoA(r.UPC); if (e && keys.has(gtinKey(e))) { hit.set(r.id,r); via.add('upc'); } } });
+    keys.forEach(k => { const s = state.skuMap[k]; if (s) rowsBySku(state, s).forEach(r => { if(!hit.has(r.id)){ hit.set(r.id,r); via.add('learned'); } }); });
+    if (normSKU(raw).length >= 4) rowsBySku(state, raw).forEach(r => { if(!hit.has(r.id)){ hit.set(r.id,r); via.add('sku'); } });
+    return {cands: sortCands([...hit.values()]), via:[...via]};
+  }
+  const pickDefault = cands => cands.find(r => rem(r)>0 && r.Status!=='Returned') || null;
+
+  function snap(state, act, r){ if (!act.rowsBefore.some(x=>x.id===r.id)) act.rowsBefore.push({id:r.id, found:r['Qty Found in Garage'], rem:r['Qty Remaining'], status:r.Status, upc:r.UPC}); }
+  function mkAct(kind, code){ return {id:uid('a'), kind, code:code||'', rowsBefore:[], unkAdded:[], mapBefore:{}, rowId:null, unkId:null, learn:null, t:Date.now()}; }
+  function pushAct(state, a){ state.actions.push(a); if (state.actions.length>60) state.actions.splice(0, state.actions.length-60); return a; }
+  // learn: link scanned code to a SKU (all lines with that SKU) or to one specific line without a SKU
+  function learn(state, act, code, sku, rowId){ const d = digits(code); const k = gtinKey(d); if (!k) return;
+    const s = normSKU(sku);
+    if (s){ if (!(k in act.mapBefore)) act.mapBefore[k] = (k in state.skuMap) ? state.skuMap[k] : null; state.skuMap[k] = s;
+      rowsBySku(state, s).forEach(r => { if (!digits(r.UPC)) { snap(state, act, r); r.UPC = toUPCA(d); } }); }
+    if (rowId){ const r = state.rows.find(x=>x.id===rowId); if (r && !digits(r.UPC)) { snap(state, act, r); r.UPC = toUPCA(d); } }
+    act.learn = {code:d, sku:s||null, rowId:s?null:(rowId||null)}; }
+  function countOn(state, rowId, code, lrn){ const r = state.rows.find(x=>x.id===rowId); if (!r) return null;
+    const a = mkAct('count', code); if (lrn) learn(state, a, code, lrn.sku, lrn.rowId); snap(state, a, r); setFound(r, qf(r)+1); a.rowId = r.id; return pushAct(state, a); }
+  function logUnknown(state, o){ const a = mkAct(o.reason==='OVERAGE'?'over':'unknown', o.upc||o.sku||'');
+    if (o.learn) learn(state, a, o.upc, o.learn.sku, o.learn.rowId);
+    const pre = o.store==='MEN'?'MEN':'HD'; const u = {id:uid('u'), store:pre, pile:pre+'-UNKNOWN', upc:o.upc||'', sku:o.sku||'', desc:o.desc||'', note:o.note||'', reason:o.reason||'UNKNOWN', qty:1, time:o.time||''};
+    state.unknowns.push(u); a.unkAdded.push(u.id); a.unkId = u.id; return {act:pushAct(state, a), entry:u}; }
+  function undo(state, a){ if (!a || a.undone) return false;
+    a.rowsBefore.forEach(b => { const r = state.rows.find(x=>x.id===b.id); if (r){ r['Qty Found in Garage']=b.found; r['Qty Remaining']=b.rem; r.Status=b.status; r.UPC=b.upc; } });
+    state.unknowns = state.unknowns.filter(u => !a.unkAdded.includes(u.id));
+    Object.keys(a.mapBefore).forEach(k => { if (a.mapBefore[k]==null) delete state.skuMap[k]; else state.skuMap[k] = a.mapBefore[k]; });
+    a.undone = true; state.actions = state.actions.filter(x => x!==a); return true; }
+  function switchPile(state, a, toId){ const to = state.rows.find(r=>r.id===toId); if (!to || rem(to)<=0) return null;
+    const lrn = a.learn; undo(state, a); return countOn(state, toId, a.code, lrn); }
+
+  function scan(state, code, opts){ opts = opts||{}; const raw = unwrapXL(code).trim(); if (!raw) return null;
+    const {cands, via} = findCandidates(state, raw);
+    if (cands.length){ const pick = pickDefault(cands);
+      if (pick){ const act = countOn(state, pick.id, raw, null); return {kind:'match', row:pick, cands, via, act}; }
+      const {act, entry} = logUnknown(state, {store:storePrefix(cands[0].Store), upc:digits(raw)&&!via.includes('sku')?raw:'', sku:via.includes('sku')?raw:'', desc:cands[0]['Item Description'], reason:'OVERAGE', time:opts.time});
+      return {kind:'over', cands, via, act, entry}; }
+    const d = digits(raw);
+    if (opts.skuPrompt!==false && d.length>=8 && linkable(state).length) return {kind:'needsku', code:raw};
+    const {act, entry} = logUnknown(state, {store:opts.unkStore||state.settings.unkStore, upc:d.length>=8?raw:'', sku:d.length>=8?'':raw, reason:'UNKNOWN', time:opts.time});
+    return {kind:'unknown', act, entry, code:raw}; }
+  // answer to the "no match" prompt: a typed SKU, or a specific line the user picked
+  function skuAnswer(state, code, sku, opts){ opts=opts||{}; const cands = sortCands(rowsBySku(state, sku)); if (!cands.length) return {kind:'skumiss'};
+    const pick = pickDefault(cands);
+    if (pick){ const act = countOn(state, pick.id, code, {sku}); return {kind:'match', row:pick, cands, via:['sku-learned'], act}; }
+    const {act, entry} = logUnknown(state, {store:storePrefix(cands[0].Store), upc:code, sku, desc:cands[0]['Item Description'], reason:'OVERAGE', learn:{sku}, time:opts.time});
+    return {kind:'over', cands, via:['sku-learned'], act, entry}; }
+  function linkAnswer(state, code, rowId, opts){ opts=opts||{}; const r = state.rows.find(x=>x.id===rowId); if (!r) return {kind:'skumiss'};
+    if (normSKU(r.SKU)) { const res = skuAnswer(state, code, r.SKU, opts); if (res.kind==='match' && res.row.id!==r.id && rem(r)>0){ const na = switchPile(state, res.act, r.id); if (na) return Object.assign(res, {row:r, act:na}); } return res; }
+    if (rem(r)>0){ const act = countOn(state, r.id, code, {rowId:r.id}); return {kind:'match', row:r, cands:[r], via:['sku-learned'], act}; }
+    const {act, entry} = logUnknown(state, {store:storePrefix(r.Store), upc:code, desc:r['Item Description'], reason:'OVERAGE', learn:{rowId:r.id}, time:opts.time});
+    return {kind:'over', cands:[r], via:['sku-learned'], act, entry}; }
+
+  function pileSummary(state){ const m = new Map();
+    state.rows.forEach(r => { const k = r['Pile Code']||'(no pile)'; if(!m.has(k)) m.set(k,{pile:k, store:r.Store, date:r['Purchase Date'], receipts:new Set(), files:new Set(), lines:0, bought:0, found:0, valFound:0, valTotal:0, skuOnly:0, noCode:0, other:0, rows:[]});
+      const p = m.get(k); if (r['Receipt/Order #']) p.receipts.add(r['Receipt/Order #']); if (r['Receipt File']) p.files.add(r['Receipt File']); p.rows.push(r);
+      if (!isItem(r)) { p.other++; return; }
+      const up = money(r['Unit Price']); p.lines++; p.bought+=qp(r); p.found+=qf(r); p.valFound+=Math.min(qf(r),qp(r))*up;
+      p.valTotal += money(r['Line Total']) || up*qp(r); if (isSkuOnly(r)) p.skuOnly++; if (isNoCode(r)) p.noCode++; });
+    const list = [...m.values()].filter(p => p.lines).sort((a,b)=> sortDate(a.date).localeCompare(sortDate(b.date)) || a.pile.localeCompare(b.pile));
+    list.forEach(p => { p.bought = Math.round(p.bought*100)/100; p.found = Math.round(p.found*100)/100; });
+    const unk = {}; state.unknowns.forEach(u => { (unk[u.pile] = unk[u.pile] || {pile:u.pile, store:storeName(u.store), entries:[], units:0}); unk[u.pile].entries.push(u); unk[u.pile].units += u.qty||1; });
+    return {piles:list, unknown:Object.values(unk)}; }
+
+  // ----- XLSX: read the workbook and write it back by patching only the changed cells -----
+  const te = new TextEncoder(), td = new TextDecoder();
+  const CRC = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+  const crc32 = u => { let c = 0xFFFFFFFF; for (let i=0;i<u.length;i++) c = CRC[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
+  async function streamBytes(u, Ctor, fmt){ const s = new Blob([u]).stream().pipeThrough(new Ctor(fmt)); return new Uint8Array(await new Response(s).arrayBuffer()); }
+  function unzip(buf){ const u = new Uint8Array(buf), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    let e = u.length-22; while (e>=0 && dv.getUint32(e,true)!==0x06054b50) e--; if (e<0) throw new Error('Not an .xlsx file (zip directory missing).');
+    const n = dv.getUint16(e+10,true); let p = dv.getUint32(e+16,true); const out = [];
+    for (let i=0;i<n;i++){ if (dv.getUint32(p,true)!==0x02014b50) throw new Error('Damaged .xlsx file.');
+      const method = dv.getUint16(p+10,true), crc = dv.getUint32(p+16,true), csize = dv.getUint32(p+20,true), usize = dv.getUint32(p+24,true);
+      const nl = dv.getUint16(p+28,true), xl = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), lo = dv.getUint32(p+42,true);
+      const name = td.decode(u.subarray(p+46, p+46+nl)); const ds = lo + 30 + dv.getUint16(lo+26,true) + dv.getUint16(lo+28,true);
+      out.push({name, method, crc, csize, usize, comp:u.subarray(ds, ds+csize)}); p += 46+nl+xl+cl; }
+    return out; }
+  async function entryText(e){ if (e.method===0) return td.decode(e.comp); if (e.method===8) return td.decode(await streamBytes(e.comp, DecompressionStream, 'deflate-raw')); throw new Error('Unsupported compression in .xlsx'); }
+  async function zip(entries){ const parts=[], cen=[]; let off=0;
+    for (const e of entries){ let {method, crc, csize, usize, comp} = e;
+      if (e.data){ const raw = e.data; usize = raw.length; crc = crc32(raw); comp = await streamBytes(raw, CompressionStream, 'deflate-raw'); method = 8; csize = comp.length; }
+      const nm = te.encode(e.name); const h = new Uint8Array(30+nm.length); const dv = new DataView(h.buffer);
+      dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0x0800,true); dv.setUint16(8,method,true); dv.setUint32(10,0x00210000,true);
+      dv.setUint32(14,crc,true); dv.setUint32(18,csize,true); dv.setUint32(22,usize,true); dv.setUint16(26,nm.length,true); h.set(nm,30);
+      const c = new Uint8Array(46+nm.length); const cv = new DataView(c.buffer);
+      cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true); cv.setUint16(8,0x0800,true); cv.setUint16(10,method,true); cv.setUint32(12,0x00210000,true);
+      cv.setUint32(16,crc,true); cv.setUint32(20,csize,true); cv.setUint32(24,usize,true); cv.setUint16(28,nm.length,true); cv.setUint32(42,off,true); c.set(nm,46);
+      parts.push(h, comp); cen.push(c); off += h.length + comp.length; }
+    const cl = cen.reduce((s,c)=>s+c.length,0); const end = new Uint8Array(22); const ev = new DataView(end.buffer);
+    ev.setUint32(0,0x06054b50,true); ev.setUint16(8,entries.length,true); ev.setUint16(10,entries.length,true); ev.setUint32(12,cl,true); ev.setUint32(16,off,true);
+    return new Blob([...parts, ...cen, end], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); }
+  const xun = s => String(s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi,(m,n)=>String.fromCharCode(parseInt(n,16))).replace(/&amp;/g,'&');
+  const xes = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const colNum = L => { let n=0; for (const ch of L) n = n*26 + ch.charCodeAt(0)-64; return n; };
+  const colLet = n => { let s=''; while (n>0){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=(n-m-1)/26; } return s; };
+  const attr = (a, k) => { const m = a.match(new RegExp('(?:^|\\s)'+k+'="([^"]*)"')); return m ? m[1] : null; };
+  const textOf = x => { let s=''; x.replace(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g, (m,t)=>{ s+=t; return m; }); return xun(s); };
+  const CELL_RE = /<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  const ROW_RE = /<row\s([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
+  function resolvePath(base, target){ if (target.startsWith('/')) return target.slice(1); const parts = base.split('/'); parts.pop(); for (const seg of target.split('/')){ if (seg==='..') parts.pop(); else if (seg!=='.') parts.push(seg); } return parts.join('/'); }
+  async function readXlsx(buf){ const entries = unzip(buf); const get = n => entries.find(e => e.name===n);
+    const wb = await entryText(get('xl/workbook.xml')); const rels = await entryText(get('xl/_rels/workbook.xml.rels'));
+    const relMap = {}; rels.replace(/<Relationship\s([^>]*?)\/?>/g, (m,a) => { relMap[attr(a,'Id')] = attr(a,'Target'); return m; });
+    const sheets = []; wb.replace(/<sheet\s([^>]*?)\/?>/g, (m,a) => { sheets.push({name:xun(attr(a,'name')), path:resolvePath('xl/workbook.xml', relMap[attr(a,'r:id')])}); return m; });
+    const sst = []; const ss = get('xl/sharedStrings.xml'); if (ss){ (await entryText(ss)).replace(/<si>([\s\S]*?)<\/si>/g, (m,x) => { sst.push(textOf(x)); return m; }); }
+    const order = sheets.slice().sort((a,b) => (/master/i.test(b.name)?1:0) - (/master/i.test(a.name)?1:0));
+    for (const sh of order){ const ent = get(sh.path); if (!ent) continue; const xml = await entryText(ent);
+      const grid = [], rowNums = [], rowStyles = [];
+      xml.replace(ROW_RE, (m, ra, inner) => { const rn = +attr(ra,'r'); const vals = [];
+        const st = {}; (inner||'').replace(CELL_RE, (cm, ca, ci) => { const ref = attr(ca,'r'); const col = colNum(ref.replace(/\d+/g,'')); const t = attr(ca,'t'); ci = ci||''; let v = '';
+          if (t==='s'){ const mv = ci.match(/<v>([\s\S]*?)<\/v>/); v = mv ? (sst[+mv[1]]||'') : ''; }
+          else if (t==='inlineStr') v = textOf(ci);
+          else { const mv = ci.match(/<v>([\s\S]*?)<\/v>/); v = mv ? xun(mv[1]) : ''; if (t==='b') v = v==='1'?'TRUE':'FALSE'; }
+          vals[col-1] = v; const s = attr(ca,'s'); if (s) st[col] = s; return cm; });
+        for (let i=0;i<vals.length;i++) if (vals[i]===undefined) vals[i]='';
+        grid.push(vals); rowNums.push(rn); rowStyles.push(st); return m; });
+      const h = grid.findIndex(r => r.some(c => hkey(c)==='pilecode')); if (h<0) continue;
+      const styles = rowStyles[h+1] || {}; const cols = {}; grid[h].forEach((x,i) => { const f = HMAP[hkey(x)]; if (f) cols[f] = i+1; });
+      const dc = cols['Purchase Date']; if (dc) for (let i=h+1;i<grid.length;i++){ const v = grid[i][dc-1]; if (/^\d{5}(\.\d+)?$/.test(v)){ const d = new Date(Date.UTC(1899,11,30) + Math.floor(+v)*864e5); grid[i][dc-1] = d.toISOString().slice(0,10); } }
+      return {grid, rowNums, meta:{sheet:sh.name, path:sh.path, cols, styles, headerRow:rowNums[h]}}; }
+    throw new Error('No sheet with a "Pile Code" header row was found in this workbook.'); }
+  async function importXlsx(state, buf, name){ const {grid, rowNums, meta} = await readXlsx(buf); const rep = importGrid(state, grid, rowNums); state.src = Object.assign({kind:'xlsx', name:name||'store-returns-master.xlsx'}, meta); rep.sheet = meta.sheet; return rep; }
+
+  function cellXml(ref, s, kind, v){ const sa = s ? ' s="'+s+'"' : '';
+    if (kind==='n') return v==='' || v==null ? `<c r="${ref}"${sa}/>` : `<c r="${ref}"${sa}><v>${xes(v)}</v></c>`;
+    if (kind==='f') return `<c r="${ref}"${sa}><f>${v}</f></c>`;
+    return v==='' || v==null ? `<c r="${ref}"${sa}/>` : `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xes(v)}</t></is></c>`; }
+  const isNumStr = v => /^-?\d+(\.\d+)?$/.test(String(v));
+  // patch the workbook: rows we know (_r) get K/L/M (+UPC, Notes if changed); new unknowns are appended; deleted unknown rows are emptied
+  async function writeXlsx(state, buf){ const src = state.src; if (!src || src.kind!=='xlsx') throw new Error('No workbook loaded.');
+    const entries = unzip(buf); const ent = entries.find(e => e.name===src.path); let xml = await entryText(ent); const C = src.cols, ST = src.styles||{};
+    const rows = new Map(); const order = []; let maxRow = 0;
+    const sdStart = xml.indexOf('<sheetData'); const sdOpenEnd = xml.indexOf('>', sdStart)+1; let selfClosing = xml[sdOpenEnd-2]==='/';
+    const sdEnd = selfClosing ? sdOpenEnd : xml.indexOf('</sheetData>');
+    const body = selfClosing ? '' : xml.slice(sdOpenEnd, sdEnd);
+    body.replace(ROW_RE, (m, ra, inner) => { const rn = +attr(ra,'r'); maxRow = Math.max(maxRow, rn); const cells = new Map();
+      (inner||'').replace(CELL_RE, (cm, ca, ci) => { const ref = attr(ca,'r'); cells.set(colNum(ref.replace(/\d+/g,'')), {xml:cm, s:attr(ca,'s'), f:(ci||'').match(/<f[^>]*>[\s\S]*?<\/f>|<f[^>]*\/>/)}); return cm; });
+      rows.set(rn, {attrs:ra, cells, dirty:false}); order.push(rn); return m; });
+    const setC = (rn, field, kind, v) => { const col = C[field]; if (!col) return; let row = rows.get(rn); if (!row){ row = {attrs:'r="'+rn+'"', cells:new Map(), dirty:true}; rows.set(rn,row); order.push(rn); }
+      const old = row.cells.get(col); const s = old ? old.s : (ST[col]||null); const ref = colLet(col)+rn;
+      let x; if (field==='Qty Remaining' && old && old.f) x = `<c r="${ref}"${s?' s="'+s+'"':''}>${old.f[0]}</c>`; else x = cellXml(ref, s, kind, v);
+      row.cells.set(col, {xml:x, s, f:old&&old.f}); row.dirty = true; };
+    const numOr = v => isNumStr(v) ? 'n' : 's';
+    state.rows.forEach(r => { if (!r._r) return;
+      setC(r._r, 'Qty Found in Garage', 'n', r['Qty Found in Garage']); setC(r._r, 'Qty Remaining', 'n', r['Qty Remaining']); setC(r._r, 'Status', 's', r.Status);
+      if (r._o && r.UPC !== r._o.UPC) setC(r._r, 'UPC', 's', r.UPC); if (r._o && r.Notes !== r._o.Notes) setC(r._r, 'Notes', 's', r.Notes); });
+    (state.delRows||[]).forEach(rn => { const row = rows.get(rn); if (row){ row.cells = new Map(); row.dirty = true; } });
+    const added = [];
+    state.unknowns.forEach(u => { const o = unknownRecord(u); let rn = u._r; if (!rn){ rn = ++maxRow; added.push([u, rn]); }
+      COLS.forEach(f => { const v = o[f]; const kind = (f==='UPC'||f==='SKU') ? 's' : (f.startsWith('Qty')||f==='Unit Price'||f==='Line Total') ? numOr(v) : 's'; setC(rn, f, kind, v); }); });
+    order.sort((a,b)=>a-b);
+    const out = order.map(rn => { const row = rows.get(rn); if (!row.dirty) return null; const cs = [...row.cells.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1].xml).join('');
+      const ra = row.attrs.replace(/\sspans="[^"]*"/,''); return cs ? `<row ${ra}>${cs}</row>` : `<row ${ra}/>`; });
+    // rebuild sheetData keeping untouched rows byte-for-byte
+    const orig = new Map(); body.replace(ROW_RE, (m, ra) => { orig.set(+attr(ra,'r'), m); return m; });
+    const newBody = order.map((rn,i) => out[i] != null ? out[i] : orig.get(rn)).join('');
+    xml = (selfClosing ? xml.slice(0, sdStart) + '<sheetData>' : xml.slice(0, sdOpenEnd)) + newBody + (selfClosing ? '</sheetData>' + xml.slice(sdOpenEnd) : xml.slice(sdEnd));
+    const lastCol = colLet(Math.max(...Object.values(C), 15)); xml = xml.replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:${lastCol}${order[order.length-1]||1}"/>`);
+    const files = entries.map(e => e.name===src.path ? {name:e.name, data:te.encode(xml)} : e);
+    const wbE = files.find(e => e.name==='xl/workbook.xml'); let wbx = await entryText(wbE);
+    if (!/fullCalcOnLoad="1"/.test(wbx)){ wbx = /<calcPr\b/.test(wbx) ? wbx.replace(/<calcPr\b/, '<calcPr fullCalcOnLoad="1"') : wbx.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>'); files[files.indexOf(wbE)] = {name:wbE.name, data:te.encode(wbx)}; }
+    // drop cached calc chain so Excel rebuilds it
+    const cc = files.findIndex(e => e.name==='xl/calcChain.xml'); if (cc>=0){ files.splice(cc,1); const ct = files.find(e=>e.name==='[Content_Types].xml'); const rl = files.find(e=>e.name==='xl/_rels/workbook.xml.rels');
+      for (const [e, re] of [[ct, /<Override[^>]*calcChain[^>]*\/>/], [rl, /<Relationship[^>]*calcChain[^>]*\/>/]]) if (e){ const t = await entryText(e); files[files.indexOf(e)] = {name:e.name, data:te.encode(t.replace(re,''))}; } }
+    const blob = await zip(files);
+    return {blob, commit(){ added.forEach(([u, rn]) => u._r = rn); state.delRows = []; state.rows.forEach(r => { if (r._r) r._o = {UPC:r.UPC, Notes:r.Notes}; }); }}; }
+
+  // ----- fallback 1-D decoder for EAN-13 / UPC-A (used when BarcodeDetector is missing) -----
+  const LW = [[3,2,1,1],[2,2,2,1],[2,1,2,2],[1,4,1,1],[1,1,3,2],[1,2,3,1],[1,1,1,4],[1,3,1,2],[1,2,1,3],[3,1,1,2]];
+  const GW = LW.map(w => w.slice().reverse());
+  const PAR = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLL','LGLLGL','LLGLLG'];
+  function bestDigit(r, tables){ const s = r[0]+r[1]+r[2]+r[3]; let best=null, be=1e9;
+    for (const [tag, tab] of tables) for (let d=0; d<10; d++){ const p = tab[d]; let e=0; for (let k=0;k<4;k++) e += Math.abs(r[k]*7/s - p[k]); if (e<be){ be=e; best={d,tag}; } }
+    return be < 1.7 ? best : null; }
+  function tryRuns(runs, darkFirst){
+    for (let i = darkFirst?0:1; i+59 <= runs.length; i+=2){
+      const seg = runs.slice(i, i+59); let tot=0; for (const x of seg) tot+=x; const m = tot/95;
+      if (i>0 && runs[i-1] < 3*m) continue;
+      if (seg[0]>2*m||seg[1]>2*m||seg[2]>2*m||seg[56]>2*m||seg[57]>2*m||seg[58]>2*m) continue;
+      let ok = true; for (let k=27;k<32;k++) if (seg[k]>2.2*m) { ok=false; break; } if (!ok) continue;
+      let par='', out='';
+      for (let d=0; d<6 && ok; d++){ const b = bestDigit(seg.slice(3+4*d, 7+4*d), [['L',LW],['G',GW]]); if(!b) ok=false; else { par+=b.tag; out+=b.d; } }
+      for (let d=0; d<6 && ok; d++){ const b = bestDigit(seg.slice(32+4*d, 36+4*d), [['R',LW]]); if(!b) ok=false; else out+=b.d; }
+      if (!ok) continue; const first = PAR.indexOf(par); if (first<0) continue;
+      const code = first + out; if (checkOK(code)) return code; }
+    return null; }
+  function decodeLine(px){ const n = px.length; if (n < 120) return null; const w = Math.max(8, n>>4);
+    const pre = new Float64Array(n+1); for (let i=0;i<n;i++) pre[i+1]=pre[i]+px[i];
+    let mn=255, mx=0; for (let i=0;i<n;i++){ if(px[i]<mn) mn=px[i]; if(px[i]>mx) mx=px[i]; } if (mx-mn < 40) return null; const mid=(mx+mn)/2;
+    const bin = new Uint8Array(n); for (let i=0;i<n;i++){ const a=Math.max(0,i-w), b=Math.min(n,i+w+1); const mean=(pre[b]-pre[a])/(b-a); bin[i] = px[i] < (mean+mid)/2 - 0.04*(mx-mn) ? 1 : 0; }
+    const runs=[]; let cur=bin[0], len=0; const first=cur; for (let i=0;i<n;i++){ if (bin[i]===cur) len++; else { runs.push(len); cur=bin[i]; len=1; } } runs.push(len);
+    const darkFirst = first===1;
+    let r = tryRuns(runs, darkFirst); if (r) return r;
+    const rr = runs.slice().reverse(); const darkFirstR = ((runs.length-1)%2===0) ? darkFirst : !darkFirst;
+    return tryRuns(rr, darkFirstR); }
+
+  return {COLS, STATUSES, digits, gtinKey, normSKU, checkOK, upcEtoA, parseCSV, importCSV, importGrid, importXlsx, readXlsx, writeXlsx, unzip, exportCSV, findCandidates, pickDefault, scan, skuAnswer, linkAnswer, countOn, logUnknown, undo, switchPile, setFound, pileSummary, newState, linkable, isSkuOnly, isNoCode, isItem, qp, qf, rem, money, fmtQ, storePrefix, storeName, sortDate, decodeLine, uid, learn, mkAct, pushAct, snap};
+})();
+</script>
+
+<!-- UI -->
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'garageReturns.v2';
+let S = Core.newState(); let storageOK = true;
+const SAMPLE_CSV = `Store,Pile Code,Purchase Date,Receipt/Order #,Item Description,UPC,SKU,Qty Purchased,Unit Price,Line Total,Qty Found in Garage,Qty Remaining,Status,Receipt File,Notes
+Home Depot,HD-20250314-01,2025-03-14,SAMPLE-R1,Sample 2x4 stud,012345678905,,10,3.98,39.80,0,10,Not found,HD-20250314-01.png,SAMPLE
+Home Depot,HD-20250602-01,2025-06-02,SAMPLE-R2,Sample 2x4 stud,012345678905,,6,4.28,25.68,0,6,Not found,HD-20250602-01.png,SAMPLE
+Menards,MEN-20250420-01,2025-04-20,SAMPLE-R3,Sample deck screws 5lb,098765432109,2345678,2,24.99,49.98,0,2,Not found,MEN-20250420-01.png,SAMPLE
+Menards,MEN-20250420-02,2025-04-20,SAMPLE-R4,Sample LED shop light (SKU only),,1234567,2,39.99,79.98,0,2,Not found,MEN-20250420-02.png,SAMPLE
+`;
+
+function save(keepClean){ if (!keepClean) S.unsaved = (S.unsaved||0) + 1; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ storageOK=false; showStoreBanner('Browser storage is unavailable or full — progress will NOT survive closing this tab. Export the CSV often.'); } }
+function load(){ try { const t = localStorage.getItem(KEY); if (t){ const o = JSON.parse(t); S = Object.assign(Core.newState(), o); S.settings = Object.assign(Core.newState().settings, o.settings||{}); return true; } } catch(e){ storageOK=false; } return false; }
+function showStoreBanner(t){ const b=$('#storeBanner'); b.textContent=t; b.classList.remove('hidden'); }
+const isSampleRow = r => /SAMPLE/.test(r.Notes||'') || /^SAMPLE-/.test(r['Receipt/Order #']||'');
+
+// ---------- dialogs ----------
+function sheet(html, onOpen){ $('#sheetBox').innerHTML = html; $('#sheet').classList.remove('hidden'); onOpen && onOpen($('#sheetBox')); }
+function closeSheet(){ $('#sheet').classList.add('hidden'); $('#sheetBox').innerHTML=''; }
+$('#sheet').addEventListener('click', e => { if (e.target.id==='sheet') closeSheet(); });
+function ask(msg, okLabel){ return new Promise(res => { sheet(`<h3>${esc(msg)}</h3><div class="row" style="margin-top:14px"><button id="askNo">Cancel</button><button id="askYes" class="dang">${esc(okLabel||'OK')}</button></div>`, b => {
+  b.querySelector('#askNo').onclick = () => { closeSheet(); res(false); }; b.querySelector('#askYes').onclick = () => { closeSheet(); res(true); }; }); }); }
+function toast(msg){ const t=document.createElement('div'); t.textContent=msg; t.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;box-shadow:0 4px 20px rgba(0,0,0,.6);background:#fff;color:#000;padding:14px;border-radius:12px;font-weight:700;text-align:center'; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
+
+// ---------- sound / vibration ----------
+let AC = null;
+function unlockAudio(){ try { if (!AC) AC = new (window.AudioContext||window.webkitAudioContext)(); if (AC.state==='suspended') AC.resume(); } catch(e){} }
+function tones(seq){ if (!S.settings.sound || !AC) return; let t = AC.currentTime+0.02;
+  seq.forEach(([f1,dur,type,f2,gap]) => { const o=AC.createOscillator(), g=AC.createGain(); o.type=type||'sine'; o.frequency.setValueAtTime(f1,t); if (f2) o.frequency.linearRampToValueAtTime(f2,t+dur);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.5,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t+dur+0.02); t += dur + (gap||0.04); }); }
+const FX = {
+  match:   {snd:[[880,.09],[1320,.16]], vib:[70]},
+  over:    {snd:[[520,.12,'square'],[520,.12,'square'],[520,.12,'square']], vib:[220,90,220,90,220]},
+  unknown: {snd:[[340,.55,'sawtooth',150]], vib:[650]},
+  needsku: {snd:[[660,.08,'triangle'],[990,.08,'triangle'],[660,.08,'triangle'],[990,.12,'triangle']], vib:[60,50,60,50,60]}
+};
+function fx(k){ tones(FX[k].snd); if (S.settings.vib && navigator.vibrate) try{ navigator.vibrate(FX[k].vib); }catch(e){} }
+
+// ---------- receipts (IndexedDB, else session memory) ----------
+const R = { mode:'idb', db:null, files:new Map() }; // key: lowercased name -> {name,type,size,blob,url,sample}
+function idbOpen(){ return new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no idb')); const q = indexedDB.open('garageReturnsReceipts', 2);
+  q.onupgradeneeded = () => { const d = q.result; if (!d.objectStoreNames.contains('receipts')) d.createObjectStore('receipts', {keyPath:'name'}); if (!d.objectStoreNames.contains('workbook')) d.createObjectStore('workbook'); }; q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+function idbTx(mode, fn){ return new Promise((res, rej) => { const tx = R.db.transaction('receipts', mode); const st = tx.objectStore('receipts'); const out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); }); }
+const WB = { buf:null };
+async function wbPut(buf){ WB.buf = buf; if (R.mode==='idb' && R.db) try { await new Promise((res,rej)=>{ const tx = R.db.transaction('workbook','readwrite'); tx.objectStore('workbook').put(buf,'base'); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); } catch(e){} }
+async function wbGet(){ if (WB.buf) return WB.buf; if (R.mode==='idb' && R.db) try { WB.buf = await new Promise((res,rej)=>{ const q = R.db.transaction('workbook').objectStore('workbook').get('base'); q.onsuccess=()=>res(q.result||null); q.onerror=()=>rej(q.error); }); } catch(e){} return WB.buf; }
+async function rInit(){ try { R.db = await idbOpen(); const all = await new Promise((res,rej)=>{ const q = R.db.transaction('receipts').objectStore('receipts').getAll(); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); });
+    all.forEach(rec => R.files.set(rec.name.toLowerCase(), Object.assign({}, rec, {url:URL.createObjectURL(rec.blob)}))); }
+  catch(e){ R.mode='memory'; } renderReceipts(); }
+async function rPut(name, blob, sample){ const rec = {name, type:blob.type||guessType(name), size:blob.size, blob, sample:!!sample};
+  const old = R.files.get(name.toLowerCase()); if (old) URL.revokeObjectURL(old.url);
+  R.files.set(name.toLowerCase(), Object.assign({}, rec, {url:URL.createObjectURL(blob)}));
+  if (R.mode==='idb') { try { await idbTx('readwrite', st => st.put(rec)); } catch(e){ R.mode='memory'; toast('Could not save receipt to device storage — kept for this session only.'); } } }
+async function rDel(name){ const k = name.toLowerCase(); const f = R.files.get(k); if (f) URL.revokeObjectURL(f.url); R.files.delete(k); if (R.mode==='idb') try { await idbTx('readwrite', st => st.delete(f ? f.name : name)); } catch(e){} }
+const guessType = n => /\.pdf$/i.test(n) ? 'application/pdf' : /\.png$/i.test(n) ? 'image/png' : /\.jpe?g$/i.test(n) ? 'image/jpeg' : '';
+const stem = n => String(n||'').replace(/\.[^.]+$/,'').toLowerCase();
+function receiptForName(fileName, pile){ const n = String(fileName||'').trim().toLowerCase();
+  if (n && R.files.has(n)) return R.files.get(n);
+  const want = [n && stem(n), String(pile||'').toLowerCase()].filter(Boolean);
+  for (const f of R.files.values()) if (want.includes(stem(f.name))) return f; return null; }
+const receiptForRow = r => receiptForName(r['Receipt File'], r['Pile Code']);
+
+// sample receipts drawn on a canvas, clearly marked SAMPLE
+function makeSampleReceipt(rows){ return new Promise(res => { const c = document.createElement('canvas'); c.width=620; c.height=360+rows.length*70; const g=c.getContext('2d');
+  g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.fillStyle='#000'; g.font='bold 30px Arial'; g.fillText((rows[0].Store||'').toUpperCase()+' — SAMPLE RECEIPT',24,52);
+  g.font='18px Arial'; g.fillText('NOT A REAL RECEIPT. Test data only.',24,84); g.fillText('Receipt # '+rows[0]['Receipt/Order #']+'    Date '+rows[0]['Purchase Date'],24,116); g.fillText('Pile '+rows[0]['Pile Code'],24,144);
+  let y=190; rows.forEach(r => { g.font='bold 19px Arial'; g.fillText(r['Item Description'],24,y); g.font='17px Arial'; g.fillText((r.UPC?'UPC '+r.UPC+'  ':'')+(r.SKU?'SKU '+r.SKU+'  ':'')+r['Qty Purchased']+' @ $'+r['Unit Price']+'   $'+r['Line Total'],24,y+26); y+=70; });
+  g.strokeStyle='#000'; g.beginPath(); g.moveTo(24,y); g.lineTo(596,y); g.stroke(); g.font='bold 22px Arial'; g.fillText('TOTAL $'+rows.reduce((s,r)=>s+Core.money(r['Line Total']),0).toFixed(2),24,y+36);
+  g.save(); g.translate(310,c.height/2); g.rotate(-0.5); g.fillStyle='rgba(120,0,200,.18)'; g.font='bold 110px Arial'; g.textAlign='center'; g.fillText('SAMPLE',0,30); g.restore();
+  c.toBlob(b => res(b), 'image/png'); }); }
+
+// ---------- views ----------
+let view = 'scan';
+function go(v){ view = v; $$('[data-view]').forEach(s => s.classList.toggle('hidden', s.id !== 'v-'+v)); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab===v));
+  if (v==='piles') renderPiles(); if (v==='items') renderItems(); if (v==='receipts') renderReceipts(); if (v==='data') renderData(); if (v==='scan') renderStats(); window.scrollTo(0,0); }
+$$('#tabs button').forEach(b => b.onclick = () => go(b.dataset.tab));
+
+function renderStats(){ let found=0, left=0; S.rows.forEach(r => { if (!Core.isItem(r)) return; found+=Math.min(Core.qf(r),Core.qp(r)); if (Core.rem(r)>0) left++; }); found=Core.fmtQ(found);
+  const ub = $('#unsavedBar'); const real = S.src && S.rows.some(r => !isSampleRow(r)); ub.classList.toggle('hidden', !(real && S.unsaved));
+  if (real && S.unsaved) ub.textContent = S.unsaved + ' change(s) not yet saved to ' + (S.src.name||'your spreadsheet') + ' — tap to save';
+  $('#stUnits').textContent = found; $('#stLeft').textContent = left; $('#stUnk').textContent = S.unknowns.reduce((s,u)=>s+(u.qty||1),0);
+  $('#sampleBanner').classList.toggle('hidden', !S.rows.some(isSampleRow));
+  $('#unkHD').setAttribute('aria-pressed', S.settings.unkStore==='HD'); $('#unkMEN').setAttribute('aria-pressed', S.settings.unkStore==='MEN'); }
+$('#unkHD').onclick = () => { S.settings.unkStore='HD'; save(); renderStats(); };
+$('#unkMEN').onclick = () => { S.settings.unkStore='MEN'; save(); renderStats(); };
+
+// ---------- result screen ----------
+let cur = null, resTimer = null, resOpen = false, lastClose = 0;
+const money2 = n => '$' + (Math.round(n*100)/100).toFixed(2);
+function fitPile(){ const el = $('#resPile'); el.style.fontSize = '100px'; const w = el.clientWidth; const span = el.firstChild; if (!span) return;
+  const sw = span.getBoundingClientRect().width || 1; const size = Math.max(28, Math.min(100*w/sw*0.97, window.innerHeight*0.22)); el.style.fontSize = size+'px'; }
+function showResult(r){ cur = r; resOpen = true; const ov = $('#res'); ov.className = 'k-'+(r.kind==='match'?'match':r.kind==='over'?'over':'unknown'); ov.classList.remove('hidden');
+  const row = r.kind==='match' ? S.rows.find(x=>x.id===r.act.rowId) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
+  $('#resAlt').classList.add('hidden'); $('#resAlt').innerHTML='';
+  if (row){ $('#resKind').textContent = r.via && r.via.includes('sku-learned') ? 'MATCH · SKU LINKED' : r.via && r.via.includes('sku') && !r.via.includes('upc') ? 'MATCH · BY SKU' : 'MATCH';
+    $('#resPile').innerHTML = '<span>'+esc(row['Pile Code'])+'</span>';
+    $('#resSub').textContent = row.Store + ' · ' + row['Purchase Date'];
+    $('#resCount').textContent = Core.qf(row) + ' of ' + Core.qp(row);
+    $('#resItem').textContent = row['Item Description'];
+    $('#resMeta').innerHTML = esc('Receipt ' + row['Receipt/Order #'] + ' · paid ' + money2(Core.money(row['Unit Price'])) + ' ea' + (row.UPC?' · UPC '+row.UPC:'') + (row.SKU?' · SKU '+row.SKU:''));
+    const others = r.cands.filter(c => c.id!==row.id); const skipped = r.cands.filter(c => c.id!==row.id && Core.sortDate(c['Purchase Date']) < Core.sortDate(row['Purchase Date']));
+    $('#resMsg').textContent = r.via && r.via.includes('sku-learned') ? 'Barcode ' + r.act.code + ' now linked to SKU ' + row.SKU + ' — next scan matches directly.' : others.length ? (others.length+1)+' receipts have this item — counted on the oldest with qty left'+(skipped.length?' ('+skipped.length+' older full)':'')+'.' : '';
+  } else if (u){ $('#resKind').textContent = r.kind==='over' ? 'OVER QUANTITY' : 'UNKNOWN';
+    $('#resPile').innerHTML = '<span>'+esc(u.pile)+'</span>';
+    $('#resSub').textContent = r.kind==='over' ? 'All '+r.cands.length+' receipt line(s) already full' : 'No receipt line matches';
+    $('#resCount').textContent = r.kind==='over' ? r.cands.reduce((s,c)=>s+Core.qf(c),0)+' of '+r.cands.reduce((s,c)=>s+Core.qp(c),0) : '';
+    $('#resItem').textContent = u.desc || (u.upc ? 'UPC ' + u.upc : u.sku ? 'Code ' + u.sku : 'Loose item');
+    $('#resMeta').textContent = (u.upc&&u.desc?'UPC '+u.upc:'') + (u.note?' · '+u.note:'');
+    $('#resMsg').textContent = r.kind==='over' ? 'Not added to any receipt count. Logged to the overage list instead.' : 'Logged to the unknown list. Switch store below if needed.';
+  }
+  const B = [];
+  if (row){ const rf = receiptForRow(row); const others = r.cands.filter(c=>c.id!==row.id);
+    B.push(`<button class="pri" data-a="view" ${rf?'':'disabled'}>${rf?'View receipt':'No receipt file attached'}</button>`);
+    if (others.length) B.push(`<button data-a="switch">Switch pile (${others.length})</button>`);
+    B.push(`<button data-a="undo">Undo</button>`, `<button data-a="adjust">Adjust qty</button>`, `<button data-a="print" ${rf?'':'disabled'}>Print receipt</button>`, `<button data-a="label">Print pile label</button>`, `<button data-a="next" class="wide">Scan next</button>`);
+  } else { B.push(`<button data-a="hd">HD-UNKNOWN</button>`, `<button data-a="men">MEN-UNKNOWN</button>`, `<button data-a="note">Add note / name</button>`, `<button data-a="undo">Undo</button>`, `<button data-a="next" class="pri">Scan next</button>`); }
+  $('#resBtns').innerHTML = B.join('');
+  $('#resBtns button[data-a=hd]')?.style.setProperty('outline', u&&u.store==='HD'?'4px solid #fff':'none');
+  $('#resBtns button[data-a=men]')?.style.setProperty('outline', u&&u.store==='MEN'?'4px solid #fff':'none');
+  requestAnimationFrame(fitPile);
+  startResTimer(r.kind==='match' ? S.settings.delay : Math.max(3, S.settings.delay*2));
+  renderStats(); }
+function startResTimer(sec){ clearTimeout(resTimer); const bar = $('#resTimer i'); $('#resTimer').classList.remove('hidden');
+  bar.style.transition='none'; bar.style.transform='scaleX(1)'; void bar.offsetWidth; bar.style.transition='transform '+sec+'s linear'; bar.style.transform='scaleX(0)';
+  resTimer = setTimeout(closeResult, sec*1000); }
+function holdResult(){ clearTimeout(resTimer); $('#resTimer').classList.add('hidden'); }
+function closeResult(){ clearTimeout(resTimer); $('#res').classList.add('hidden'); resOpen=false; cur=null; lastClose=Date.now(); renderStats(); if (view!=='scan') go(view); }
+$('#res').addEventListener('click', e => { const b = e.target.closest('button'); if (!b){ if (!e.target.closest('#resAlt')) closeResult(); return; } holdResult(); onResBtn(b.dataset.a, b.dataset.id); });
+function onResBtn(a, id){ const r = cur; if (!r) return; const row = r.act && r.act.rowId ? S.rows.find(x=>x.id===r.act.rowId) : null; const u = r.entry ? S.unknowns.find(x=>x.id===r.entry.id) : null;
+  if (a==='next') return closeResult();
+  if (a==='undo'){ Core.undo(S, r.act); save(); closeResult(); toast('Undone'); return; }
+  if (a==='view') return openReceipt(row);
+  if (a==='print') return printReceipt(row);
+  if (a==='label') return printPile(row['Pile Code']);
+  if (a==='adjust') return editRow(row.id);
+  if (a==='switch'){ const alt = $('#resAlt'); alt.classList.toggle('hidden');
+    alt.innerHTML = '<div style="font-weight:800">Move this count to:</div>' + r.cands.filter(c=>c.id!==row.id).map(c => { const full = Core.rem(c)<=0;
+      return `<button data-a="to" data-id="${esc(c.id)}" ${full?'disabled':''}><b style="font-size:22px">${esc(c['Pile Code'])}</b><br>${esc(c['Purchase Date'])} · receipt ${esc(c['Receipt/Order #'])} · ${esc(money2(Core.money(c['Unit Price'])))} · ${Core.qf(c)} of ${Core.qp(c)}${full?' · FULL':''}</button>`; }).join('');
+    alt.querySelectorAll('button').forEach(b => b.onclick = ev => { ev.stopPropagation(); const na = Core.switchPile(S, r.act, b.dataset.id); if (na){ save(); fx('match'); showResult(Object.assign({}, r, {act:na, row:S.rows.find(x=>x.id===na.rowId)})); holdResult(); } });
+    return; }
+  if ((a==='hd'||a==='men') && u){ u.store = a==='hd'?'HD':'MEN'; u.pile = u.store+'-UNKNOWN'; S.settings.unkStore = u.store; save(); showResult(r); holdResult(); return; }
+  if (a==='note' && u){ sheet(`<h3>Describe this item</h3><label>Name / description<input id="nDesc" value="${esc(u.desc)}"></label><label>Note<input id="nNote" value="${esc(u.note)}"></label><div class="row"><button id="nSave" class="pri">Save</button></div>`, b => {
+      b.querySelector('#nSave').onclick = () => { u.desc = b.querySelector('#nDesc').value.trim(); u.note = b.querySelector('#nNote').value.trim(); save(); closeSheet(); showResult(r); holdResult(); }; b.querySelector('#nDesc').focus(); }); }
+}
+window.addEventListener('resize', () => resOpen && fitPile());
+
+// ---------- scan processing ----------
+const nowStamp = () => { const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); };
+function handleCode(code, manual){
+  if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
+  const r = Core.scan(S, code, {time:nowStamp()}); if (!r) return; save();
+  if (r.kind==='needsku'){ fx('needsku'); openSkuPrompt(r.code); return; }
+  fx(r.kind==='match'?'match':r.kind==='over'?'over':'unknown'); showResult(r); }
+$('#manualForm').addEventListener('submit', e => { e.preventDefault(); unlockAudio(); const v = $('#manualCode').value.trim(); if (!v) return; $('#manualCode').value=''; $('#manualCode').blur(); handleCode(v, true); });
+$('#undoLastBtn').onclick = () => { const a = S.actions[S.actions.length-1]; if (!a) return toast('Nothing to undo'); Core.undo(S, a); save(); renderStats(); toast('Undid last scan'); };
+$('#looseBtn').onclick = () => { unlockAudio(); sheet(`<h3>Loose / unknown item</h3>
+  <div class="seg" style="margin:8px 0"><button id="lHD" aria-pressed="${S.settings.unkStore==='HD'}">Home Depot</button><button id="lMEN" aria-pressed="${S.settings.unkStore==='MEN'}">Menards</button></div>
+  <label>What is it? (optional)<input id="lDesc" placeholder="e.g. blue tarp, no tag"></label><label>Code if any (optional)<input id="lCode" inputmode="numeric"></label><label>Note (optional)<input id="lNote"></label>
+  <div class="row"><button id="lGo" class="pri">Log to unknown pile</button></div>`, b => { let st = S.settings.unkStore;
+  const setSt = s => { st=s; b.querySelector('#lHD').setAttribute('aria-pressed', s==='HD'); b.querySelector('#lMEN').setAttribute('aria-pressed', s==='MEN'); };
+  b.querySelector('#lHD').onclick = () => setSt('HD'); b.querySelector('#lMEN').onclick = () => setSt('MEN');
+  b.querySelector('#lGo').onclick = () => { const code = b.querySelector('#lCode').value.trim(); const d = Core.digits(code);
+    const {act, entry} = Core.logUnknown(S, {store:st, upc:d.length>=8?code:'', sku:code&&d.length<8?code:'', desc:b.querySelector('#lDesc').value.trim(), note:b.querySelector('#lNote').value.trim(), reason:'UNKNOWN', time:nowStamp()});
+    S.settings.unkStore = st; save(); closeSheet(); fx('unknown'); showResult({kind:'unknown', act, entry}); }; }); };
+
+// ---------- SKU prompt ----------
+let skuFor = null, skuVal = '';
+function openSkuPrompt(code){ skuFor = code; skuVal=''; $('#sku').classList.remove('hidden'); $('#skuCode').textContent = 'Scanned barcode ' + code; $('#skuErr').textContent=''; drawSku();
+  $('#skuFind').value=''; drawLinkList(); }
+function drawLinkList(){ const lines = Core.linkable(S); $('#skuN').textContent = lines.length;
+  const q = $('#skuFind').value.trim().toLowerCase(); const kd = Core.normSKU(skuVal);
+  const words = q.split(/\s+/).filter(Boolean);
+  let list = lines.filter(r => { const t = (r['Item Description']+' '+r['Pile Code']+' '+r['Receipt/Order #']+' '+r.SKU+' '+r.Store).toLowerCase(); return words.every(w => t.includes(w)) && (!kd || Core.normSKU(r.SKU).includes(kd)); });
+  list.sort((a,b) => (Core.rem(b)>0) - (Core.rem(a)>0) || Core.sortDate(b['Purchase Date']).localeCompare(Core.sortDate(a['Purchase Date'])));
+  $('#skuLines').innerHTML = list.slice(0,40).map(r => { const full = Core.rem(r)<=0;
+    return `<button data-row="${esc(r.id)}" ${full?'disabled':''}><b>${esc(r['Item Description'])}</b><br>${esc(r['Pile Code'])} · ${r.SKU?'SKU '+esc(r.SKU):'no SKU'} · ${esc(money2(Core.money(r['Unit Price'])))} · ${Core.fmtQ(Core.qf(r))} of ${Core.fmtQ(Core.qp(r))}${full?' · FULL':''}</button>`; }).join('') + (list.length>40 ? `<p class="small mute">${list.length-40} more — type more of the name to narrow.</p>` : list.length ? '' : '<p class="small mute">No line matches.</p>'); }
+$('#skuFind').addEventListener('input', drawLinkList);
+function drawSku(){ $('#skuShow').textContent = skuVal || ' '; if (!$('#sku').classList.contains('hidden')) drawLinkList(); }
+$('#skuPad').innerHTML = ['1','2','3','4','5','6','7','8','9','⌫','0','Match'].map(k => `<button ${k==='Match'?'class="pri"':''} data-k="${k}">${k}</button>`).join('');
+$('#skuPad').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
+  if (k==='⌫') skuVal = skuVal.slice(0,-1); else if (k==='Match') return submitSku(skuVal); else if (skuVal.length<14) skuVal += k; $('#skuErr').textContent=''; drawSku(); });
+$('#skuLines').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const r = Core.linkAnswer(S, skuFor, b.dataset.row, {time:nowStamp()}); if (r.kind==='skumiss') return;
+  save(); $('#sku').classList.add('hidden'); fx(r.kind==='match'?'match':'over'); showResult(r); });
+function submitSku(v){ if (!v) { $('#skuErr').textContent = 'Type the SKU first'; return; }
+  const r = Core.skuAnswer(S, skuFor, v, {time:nowStamp()}); if (r.kind==='skumiss'){ $('#skuErr').textContent = 'SKU ' + v + ' is not on any receipt line — search below instead'; fx('over'); return; }
+  save(); $('#sku').classList.add('hidden'); fx(r.kind==='match'?'match':'over'); showResult(r); }
+$('#skuSkip').onclick = () => { const code = skuFor; $('#sku').classList.add('hidden');
+  const r = Core.scan(S, code, {skuPrompt:false, time:nowStamp()}); save(); fx('unknown'); showResult(r); };
+
+// ---------- camera ----------
+const cam = { stream:null, track:null, running:false, det:null, timer:0, canvas:document.createElement('canvas'), torch:false, seen:new Map(), fb:[], wantOnVisible:false };
+const hasBD = 'BarcodeDetector' in window;
+(function camInfo(){ const secure = window.isSecureContext; const parts = [];
+  parts.push(secure ? 'Secure page: camera allowed.' : 'This page is not on HTTPS/localhost, so most browsers will block the camera. Typing codes still works.');
+  parts.push(hasBD ? 'Built-in barcode reader available.' : 'No built-in barcode reader in this browser (e.g. iPhone Safari) — using the app\'s simpler UPC-A/EAN-13 reader: hold the code level and large in the box.');
+  parts.push('Manual entry always works.'); $('#camInfo').textContent = parts.join(' '); })();
+async function startCam(){ unlockAudio();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $('#camMsg').textContent = 'Camera not available here (needs HTTPS or localhost and a supported browser). Type the UPC or SKU below.'; return; }
+  try { cam.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false}); }
+  catch(e){ $('#camMsg').textContent = 'Camera blocked: ' + (e && e.name || 'error') + '. Allow camera access, or open the page over HTTPS. Manual entry below always works.'; return; }
+  const v = $('#vid'); v.srcObject = cam.stream; try { await v.play(); } catch(e){}
+  cam.track = cam.stream.getVideoTracks()[0]; cam.running = true; $('#camMsg').classList.add('hidden'); $('#reticle').classList.remove('hidden'); $('#camBtn').textContent = 'Stop camera'; $('#camBtn').classList.remove('pri');
+  try { const caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {}; $('#torchBtn').classList.toggle('hidden', !caps.torch); } catch(e){}
+  if (hasBD && !cam.det){ try { const want = ['ean_13','upc_a','upc_e','ean_8']; const sup = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : want; const f = want.filter(x => sup.includes(x)); cam.det = new BarcodeDetector({formats: f.length ? f : want}); } catch(e){ cam.det = null; } }
+  loop(); }
+function stopCam(){ cam.running=false; clearTimeout(cam.timer); if (cam.stream) cam.stream.getTracks().forEach(t=>t.stop()); cam.stream=null; cam.track=null; cam.torch=false;
+  $('#camMsg').classList.remove('hidden'); $('#camMsg').textContent='Camera off.'; $('#reticle').classList.add('hidden'); $('#torchBtn').classList.add('hidden'); $('#camBtn').textContent='Start camera'; $('#camBtn').classList.add('pri'); }
+$('#camBtn').onclick = () => cam.running ? stopCam() : startCam();
+$('#torchBtn').onclick = async () => { if (!cam.track) return; cam.torch = !cam.torch; try { await cam.track.applyConstraints({advanced:[{torch:cam.torch}]}); $('#torchBtn').textContent = cam.torch ? 'Torch ON' : 'Torch'; $('#torchBtn').classList.toggle('pri', cam.torch); } catch(e){ toast('Torch not supported'); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && cam.running){ cam.wantOnVisible = true; stopCam(); } else if (!document.hidden && cam.wantOnVisible){ cam.wantOnVisible=false; startCam(); } });
+// debounce: a code counts only if it was NOT seen in the last `gap` seconds (i.e. it left the view). Holding an item in frame never double-counts.
+function onDetected(code){ const t = Date.now(); const prev = cam.seen.get(code); cam.seen.set(code, t);
+  if (cam.seen.size > 200) cam.seen.clear();
+  if (resOpen || !$('#sku').classList.contains('hidden') || !$('#sheet').classList.contains('hidden')) return;
+  if (t - lastClose < 400) return;
+  if (prev && t - prev < S.settings.gap*1000) return;
+  handleCode(code, false); }
+function grabLines(){ const v = $('#vid'); const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return [];
+  const sc = Math.min(1, 900/vw); const W = Math.round(vw*sc), H = Math.round(vh*sc); const c = cam.canvas; c.width=W; c.height=H; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(v,0,0,W,H);
+  const img = g.getImageData(0,0,W,H).data; const L = (x,y) => { const i=(y*W+x)*4; return (img[i]*299+img[i+1]*587+img[i+2]*114)/1000; }; const out = [];
+  [0.5,0.42,0.58,0.35,0.65,0.46,0.54].forEach(f => { const y = Math.round(H*f); const a = new Float32Array(W); for (let x=0;x<W;x++) a[x]=(L(x,y-1)+L(x,y)+L(x,y+1))/3; out.push(a); });
+  [0.5,0.4,0.6].forEach(f => { const x = Math.round(W*f); const a = new Float32Array(H); for (let y=0;y<H;y++) a[y]=(L(x-1,y)+L(x,y)+L(x+1,y))/3; out.push(a); });
+  return out; }
+async function loop(){ if (!cam.running) return; const v = $('#vid');
+  try { if (v.readyState >= 2){
+    if (cam.det){ const res = await cam.det.detect(v); res.forEach(b => b.rawValue && onDetected(b.rawValue)); }
+    else { let got = null; for (const line of grabLines()){ got = Core.decodeLine(line); if (got) break; }
+      const t = Date.now(); cam.fb = cam.fb.filter(x => t - x.t < 900);
+      if (got){ cam.fb.push({c:got,t}); if (cam.fb.filter(x=>x.c===got).length >= 2) onDetected(got); } } } } catch(e){}
+  cam.timer = setTimeout(loop, cam.det ? 90 : 120); }
+
+// ---------- receipt viewer & printing ----------
+function lineBanner(row){ return `<b>Matched line:</b> ${esc(row['Item Description'])}<br>${row.UPC?'UPC '+esc(row.UPC)+' · ':''}${row.SKU?'SKU '+esc(row.SKU)+' · ':''}Qty ${esc(row['Qty Purchased'])} @ ${esc(money2(Core.money(row['Unit Price'])))} = ${esc(money2(Core.money(row['Line Total'])||Core.money(row['Unit Price'])*Core.qp(row)))}<br>Receipt ${esc(row['Receipt/Order #'])} · ${esc(row['Purchase Date'])} · pile <b>${esc(row['Pile Code'])}</b> · found ${Core.qf(row)} of ${Core.qp(row)}`; }
+let rvRow = null, rvFile = null;
+function openReceipt(row, fileOverride){ const f = fileOverride || receiptForRow(row); if (!f) return toast('No receipt file attached for ' + row['Pile Code']);
+  rvRow = row; rvFile = f; holdResult();
+  $('#rvBanner').innerHTML = row.id ? lineBanner(row) : `<b>Receipt ${esc(f.name)}</b>`;
+  const isPdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+  $('#rvBody').innerHTML = isPdf ? `<iframe src="${f.url}" title="Receipt PDF"></iframe>` : `<img src="${f.url}" alt="Receipt ${esc(f.name)}">`;
+  $('#rvOpen').href = f.url; $('#rv').classList.remove('hidden'); }
+$('#rvClose').onclick = () => { $('#rv').classList.add('hidden'); $('#rvBody').innerHTML=''; };
+$('#rvPrint').onclick = () => printReceipt(rvRow, rvFile);
+function doPrint(html){ $('#printArea').innerHTML = html; setTimeout(() => { try { window.print(); } catch(e){ toast('Printing not available here'); } }, 60); }
+function printReceipt(row, f){ f = f || receiptForRow(row); if (!f) return toast('No receipt file attached');
+  const isPdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+  if (isPdf){ const fr = document.createElement('iframe'); fr.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; fr.src = f.url; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){ toast('Use Open full, then print from the PDF viewer'); } setTimeout(()=>fr.remove(), 60000); };
+    toast('Opening print… if nothing appears, tap Open full and print from there'); return; }
+  doPrint(`${row && row.id ? '<div class="banner">'+lineBanner(row)+'</div>' : ''}<img src="${f.url}">`); }
+function printPile(pile){ const p = Core.pileSummary(S).piles.find(x=>x.pile===pile); if (!p) return;
+  const rows = p.rows.filter(r => Core.qf(r)>0);
+  doPrint(`<div class="pl">${esc(pile)}</div><div style="font-size:20pt;font-weight:700">${esc(p.store)} · ${esc(p.date)} · Receipt ${esc([...p.receipts].join(', '))}</div>
+  <p style="font-size:13pt">Found so far: <b>${p.found} of ${p.bought}</b> units · est. value ${esc(money2(p.valFound))} · printed ${esc(nowStamp())}</p>
+  <table><thead><tr><th>Item</th><th>UPC / SKU</th><th>Found</th><th>Unit $</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r['Item Description'])}</td><td>${esc(r.UPC)}${r.SKU?' / '+esc(r.SKU):''}</td><td>${Core.qf(r)} of ${Core.qp(r)}</td><td>${esc(money2(Core.money(r['Unit Price'])))}</td></tr>`).join('') || '<tr><td colspan="4">Nothing found yet</td></tr>'}</tbody></table>`); }
+
+// ---------- piles ----------
+function renderPiles(){ const {piles, unknown} = Core.pileSummary(S); const q = $('#pileSearch').value.trim().toLowerCase();
+  let fb=0, tb=0, vf=0, vt=0; piles.forEach(p=>{ fb+=Math.min(p.found,p.bought); tb+=p.bought; vf+=p.valFound; vt+=p.valTotal; });
+  $('#pileTotals').innerHTML = `<div><b>${piles.length}</b><span class="small mute">piles</span></div><div><b>${fb}/${tb}</b><span class="small mute">units found</span></div><div><b>${esc(money2(vf))}</b><span class="small mute">of ${esc(money2(vt))}</span></div>`;
+  const show = piles.filter(p => !q || (p.pile+' '+p.store+' '+p.date).toLowerCase().includes(q));
+  $('#pileList').innerHTML = show.map(p => { const pct = p.bought ? Math.round(100*Math.min(p.found,p.bought)/p.bought) : 0; const rf = receiptForName([...p.files][0], p.pile);
+    return `<div class="card pile"><div class="pc">${esc(p.pile)}</div><div class="mute small">${esc(p.store)} · ${esc(p.date)} · receipt ${esc([...p.receipts].join(', '))} · ${p.lines} line(s)${p.skuOnly?` · <span class="tag sku">${p.skuOnly} SKU-only</span>`:''}${rf?'':' · <span class="tag">no receipt file</span>'}</div>
+    <div class="row" style="margin-top:8px"><b style="flex:none;font-size:20px">${p.found} / ${p.bought}</b><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><b style="flex:none">${esc(money2(p.valFound))}</b></div>
+    <div class="acts"><button data-pa="items" data-p="${esc(p.pile)}">Items</button><button data-pa="view" data-p="${esc(p.pile)}" ${rf?'':'disabled'}>View receipt</button><button data-pa="label" data-p="${esc(p.pile)}">Print label</button></div></div>`; }).join('') +
+    unknown.map(u => `<div class="card pile" style="border-color:var(--bad)"><div class="pc">${esc(u.pile)}</div><div class="mute small">${esc(u.store)} · ${u.units} unit(s) logged (unknown + overage)</div><div class="acts"><button data-pa="unk">Open list</button></div></div>`).join('') || '<p class="mute">No data yet. Import a CSV or load the sample in Data.</p>'; }
+$('#pileSearch').addEventListener('input', renderPiles);
+$('#pileList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pile = b.dataset.p;
+  if (b.dataset.pa==='items'){ itemMode='lines'; $('#itemSearch').value = pile; go('items'); }
+  if (b.dataset.pa==='unk'){ itemMode='unk'; $('#itemSearch').value=''; go('items'); }
+  if (b.dataset.pa==='label') printPile(pile);
+  if (b.dataset.pa==='view'){ const p = Core.pileSummary(S).piles.find(x=>x.pile===pile); const f = receiptForName([...p.files][0], pile); if (!f) return;
+    rvRow = null; rvFile = f; $('#rvBanner').innerHTML = `<b>${esc(pile)}</b> · ${esc(p.store)} · ${esc(p.date)}<br>` + p.rows.map(r => `${esc(r['Item Description'])} — ${r.UPC?'UPC '+esc(r.UPC):''}${r.SKU?' SKU '+esc(r.SKU):''} · ${Core.qf(r)} of ${Core.qp(r)} found`).join('<br>');
+    const isPdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name); $('#rvBody').innerHTML = isPdf ? `<iframe src="${f.url}" title="Receipt"></iframe>` : `<img src="${f.url}" alt="Receipt">`; $('#rvOpen').href=f.url; $('#rv').classList.remove('hidden'); } });
+
+// ---------- items ----------
+let itemMode = 'lines';
+$('#segLines').onclick = () => { itemMode='lines'; renderItems(); }; $('#segUnk').onclick = () => { itemMode='unk'; renderItems(); };
+$('#itemSearch').addEventListener('input', renderItems); $('#itemFilter').addEventListener('change', renderItems);
+function renderItems(){ $('#segLines').setAttribute('aria-pressed', itemMode==='lines'); $('#segUnk').setAttribute('aria-pressed', itemMode==='unk'); $('#itemFilter').classList.toggle('hidden', itemMode!=='lines');
+  const q = $('#itemSearch').value.trim().toLowerCase(); const qd = Core.digits(q); const qk = qd ? Core.gtinKey(qd) : ''; const qs = Core.normSKU(q);
+  const hit = (txt, upc, sku) => !q || txt.toLowerCase().includes(q) || (qd.length>=3 && (Core.gtinKey(upc).includes(qk) || Core.digits(upc).includes(qd))) || (qs && Core.normSKU(sku).includes(qs));
+  if (itemMode==='unk'){ const list = S.unknowns.filter(u => hit(u.desc+' '+u.note+' '+u.pile+' '+u.upc+' '+u.sku, u.upc, u.sku)).slice().reverse();
+    $('#itemCount').textContent = list.length + ' logged unknown/overage item(s)';
+    $('#itemList').innerHTML = list.map(u => `<div class="card item"><div class="desc">${esc(u.pile)} · ${esc(u.reason)}</div><div class="meta">${esc(u.desc||'(no description)')} ${u.upc?'· UPC '+esc(u.upc):''} ${u.sku?'· code '+esc(u.sku):''} ${u.note?'· '+esc(u.note):''} ${u.time?'· '+esc(u.time):''}</div>
+      <div class="cnt"><button data-u="edit" data-id="${esc(u.id)}" style="flex:1">Edit</button><button data-u="del" data-id="${esc(u.id)}" class="dang" style="flex:1">Delete</button></div></div>`).join('') || '<p class="mute">Nothing logged.</p>'; return; }
+  const f = $('#itemFilter').value;
+  const list = S.rows.filter(r => hit([r['Item Description'],r['Pile Code'],r['Receipt/Order #'],r.Store,r.Notes,r.UPC,r.SKU].join(' '), r.UPC, r.SKU))
+    .filter(r => f==='other' ? !Core.isItem(r) : Core.isItem(r) && (f==='all' || (f==='missing' && Core.rem(r)>0) || (f==='found' && Core.qf(r)>0) || (f==='nocode' && !Core.digits(r.UPC))));
+  const so = Core.linkable(S).length, other = S.rows.filter(r=>!Core.isItem(r)).length;
+  $('#itemCount').innerHTML = esc(list.length + ' lines shown') + (so ? ` · <span class="tag sku">${so} have no UPC yet: scan the item, then enter its SKU or pick the line, and the barcode is learned</span>` : '') + (other && f!=='other' ? ` · <span class="tag">${other} fee/return lines hidden</span>` : '');
+  $('#itemList').innerHTML = list.slice(0,300).map(r => `<div class="card item"><div class="desc">${esc(r['Item Description'])} ${isSampleRow(r)?'<span class="tag sample">SAMPLE</span>':''} ${Core.isItem(r) && !Core.digits(r.UPC)?'<span class="tag sku">no UPC yet</span>':''}${!Core.isItem(r)?'<span class="tag">'+(Core.qp(r)<0?'return line':'fee — not an item')+'</span>':''}</div>
+    <div class="meta"><b style="color:#fff">${esc(r['Pile Code'])}</b> · ${esc(r.Store)} · ${esc(r['Purchase Date'])} · receipt ${esc(r['Receipt/Order #'])} · ${r.UPC?'UPC '+esc(r.UPC):'no UPC'}${r.SKU?' · SKU '+esc(r.SKU):''} · ${esc(money2(Core.money(r['Unit Price'])))} · ${esc(r.Status)}</div>
+    <div class="cnt"><button data-r="dec" data-id="${esc(r.id)}" aria-label="One less">−</button><b>${Core.fmtQ(Core.qf(r))} / ${Core.fmtQ(Core.qp(r))}</b><button data-r="inc" data-id="${esc(r.id)}" aria-label="One more">+</button><button data-r="edit" data-id="${esc(r.id)}" style="flex:1">Edit</button></div></div>`).join('') + (list.length>300?'<p class="mute">Showing first 300 — search to narrow.</p>':''); }
+$('#itemList').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id;
+  if (b.dataset.r){ const r = S.rows.find(x=>x.id===id); if (!r) return;
+    if (b.dataset.r==='edit') return editRow(id);
+    const a = Core.mkAct('manual', ''); Core.snap(S, a, r); const n = Core.qf(r) + (b.dataset.r==='inc'?1:-1);
+    if (n > Core.qp(r) && !(await ask('That would be more than purchased ('+Core.qp(r)+'). Count it anyway?', 'Count anyway'))) return;
+    Core.setFound(r, n); a.rowId = r.id; Core.pushAct(S, a); save(); renderItems(); }
+  if (b.dataset.u==='del'){ if (await ask('Delete this logged item?','Delete')){ const du = S.unknowns.find(u=>u.id===id); if (du && du._r) (S.delRows = S.delRows||[]).push(du._r); S.unknowns = S.unknowns.filter(u=>u.id!==id); save(); renderItems(); } }
+  if (b.dataset.u==='edit'){ const u = S.unknowns.find(x=>x.id===id); sheet(`<h3>Edit logged item</h3><label>Pile<select id="uP"><option ${u.store==='HD'?'selected':''} value="HD">HD-UNKNOWN</option><option ${u.store==='MEN'?'selected':''} value="MEN">MEN-UNKNOWN</option></select></label><label>Description<input id="uD" value="${esc(u.desc)}"></label><label>UPC<input id="uU" value="${esc(u.upc)}" inputmode="numeric"></label><label>Note<input id="uN" value="${esc(u.note)}"></label><label>Qty<input id="uQ" type="number" min="1" value="${u.qty||1}"></label><div class="row"><button id="uS" class="pri">Save</button></div>`, bx => {
+    bx.querySelector('#uS').onclick = () => { u.store = bx.querySelector('#uP').value; u.pile = u.store+'-UNKNOWN'; u.desc = bx.querySelector('#uD').value.trim(); u.upc = bx.querySelector('#uU').value.trim(); u.note = bx.querySelector('#uN').value.trim(); u.qty = Math.max(1, parseInt(bx.querySelector('#uQ').value,10)||1); save(); closeSheet(); renderItems(); }; }); } });
+function editRow(id){ const r = S.rows.find(x=>x.id===id); if (!r) return; holdResult();
+  sheet(`<h3>${esc(r['Item Description'])}</h3><div class="mute small">${esc(r['Pile Code'])} · receipt ${esc(r['Receipt/Order #'])} · bought ${Core.qp(r)}</div>
+  <label>Qty found in garage<div class="row"><button id="eM" style="flex:none;min-width:64px">−</button><input id="eF" type="number" min="0" value="${Core.qf(r)}" style="text-align:center;font-size:26px"><button id="eP" style="flex:none;min-width:64px">+</button></div></label>
+  <label>Status<select id="eS">${Core.STATUSES.map(s=>`<option ${s===r.Status?'selected':''}>${s}</option>`).join('')}</select></label>
+  <label>UPC (text — leading zeros kept)<input id="eU" value="${esc(r.UPC)}" inputmode="numeric"></label><label>SKU<input id="eK" value="${esc(r.SKU)}" inputmode="numeric"></label>
+  <label>Receipt file<input id="eR" value="${esc(r['Receipt File'])}"></label><label>Notes<input id="eN" value="${esc(r.Notes)}"></label>
+  <div class="row"><button id="eV" ${receiptForRow(r)?'':'disabled'}>View receipt</button><button id="eSave" class="pri">Save</button></div>`, b => {
+  const F = b.querySelector('#eF'); b.querySelector('#eM').onclick = () => F.value = Math.max(0,(parseInt(F.value,10)||0)-1); b.querySelector('#eP').onclick = () => F.value = (parseInt(F.value,10)||0)+1;
+  b.querySelector('#eV').onclick = () => { closeSheet(); openReceipt(r); };
+  b.querySelector('#eSave').onclick = () => { const a = Core.mkAct('edit',''); Core.snap(S, a, r); a.rowId = r.id;
+    const newUPC = b.querySelector('#eU').value.trim(), newSKU = b.querySelector('#eK').value.trim();
+    if (newUPC && newSKU && (newUPC!==r.UPC || newSKU!==r.SKU)) { const k = Core.gtinKey(newUPC); a.mapBefore[k] = (k in S.skuMap) ? S.skuMap[k] : null; S.skuMap[k] = Core.normSKU(newSKU); }
+    r.UPC = newUPC; r.SKU = newSKU; r['Receipt File'] = b.querySelector('#eR').value.trim(); r.Notes = b.querySelector('#eN').value; r.Status = b.querySelector('#eS').value;
+    const st = r.Status; Core.setFound(r, parseInt(F.value,10)||0); r.Status = (st==='Not found'&&Core.qf(r)>0)?'Found':st;
+    Core.pushAct(S, a); save(); closeSheet(); if (cur && resOpen) showResult(cur), holdResult(); if (view==='items') renderItems(); }; }); }
+
+// ---------- receipts tab ----------
+$('#addRcptBtn').onclick = () => $('#rcptInput').click();
+$('#rcptInput').addEventListener('change', async e => { const fs = [...e.target.files]; for (const f of fs) await rPut(f.name, f, false); e.target.value=''; toast(fs.length+' receipt file(s) attached'); renderReceipts(); });
+function renderReceipts(){ $('#rcptMode').innerHTML = R.mode==='idb' ? '<span class="tag" style="border-color:var(--ok)">Saved on this device</span> Receipt files are stored in this browser (IndexedDB) and survive closing the tab. They are not included in the CSV export.' : '<span class="tag" style="border-color:var(--bad)">Session only</span> This browser blocks on-device file storage here, so attached receipts are kept only until the tab closes. Re-attach them next time.';
+  const piles = Core.pileSummary(S).piles; const missing = piles.filter(p => !receiptForName([...p.files][0], p.pile));
+  $('#rcptMissing').innerHTML = missing.length ? missing.map(p => `<span class="tag" style="margin:2px">${esc([...p.files][0] || p.pile+'.pdf')}</span>`).join(' ') : '<span class="mute">None — every pile has a receipt file.</span>';
+  const fs = [...R.files.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  $('#rcptList').innerHTML = fs.map(f => { const linked = piles.filter(p => receiptForName([...p.files][0], p.pile)===f).map(p=>p.pile);
+    return `<div class="card"><b>${esc(f.name)}</b> ${f.sample?'<span class="tag sample">SAMPLE</span>':''}<div class="small mute">${esc(f.type||'file')} · ${Math.round(f.size/1024)} KB · ${linked.length?'pile '+esc(linked.join(', ')):'<span style="color:var(--warn)">not linked to any pile</span>'}</div>
+    <div class="row" style="margin-top:8px"><button data-f="view" data-n="${esc(f.name)}">View</button><button data-f="del" data-n="${esc(f.name)}" class="dang">Remove</button></div></div>`; }).join('') || '<p class="mute">No receipt files attached yet.</p>'; }
+$('#rcptList').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; const f = R.files.get(b.dataset.n.toLowerCase());
+  if (b.dataset.f==='view') openReceipt({}, f);
+  if (b.dataset.f==='del' && await ask('Remove '+b.dataset.n+'?','Remove')){ await rDel(b.dataset.n); renderReceipts(); } });
+
+// ---------- data tab ----------
+function renderData(){ $('#srcInfo').innerHTML = S.src ? `Current list: <b>${esc(S.src.name)}</b> · ${S.rows.length} lines${S.unsaved?` · <span style="color:var(--warn)">${S.unsaved} unsaved change(s)</span>`:' · saved'}` : 'Showing SAMPLE data.'; $('#xlSafe').checked = !!S.settings.xlSafe; $('#setSound').checked = S.settings.sound; $('#setVib').checked = S.settings.vib; $('#setDelay').value = S.settings.delay; $('#setGap').value = S.settings.gap; }
+$('#xlSafe').onchange = e => { S.settings.xlSafe = e.target.checked; save(); };
+$('#setSound').onchange = e => { S.settings.sound = e.target.checked; unlockAudio(); save(); };
+$('#setVib').onchange = e => { S.settings.vib = e.target.checked; save(); };
+$('#setDelay').onchange = e => { S.settings.delay = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
+$('#setGap').onchange = e => { S.settings.gap = Math.min(10, Math.max(0.5, parseFloat(e.target.value)||1.5)); save(); };
+$('#impBtn').onclick = () => $('#impInput').click();
+$('#impInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value=''; if (!f) return;
+  const hasProgress = S.rows.some(r => Core.qf(r)>0 && !isSampleRow(r)) || S.unknowns.length;
+  if (hasProgress && !(await ask('Replace the current list and its progress with '+f.name+'? Export first if unsure.','Replace'))) return;
+  await openSpreadsheet(f); });
+async function openSpreadsheet(f){
+  try { let rep; if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) { const buf = await f.arrayBuffer(); rep = await Core.importXlsx(S, buf, f.name); await wbPut(buf); }
+    else { rep = Core.importCSV(S, await f.text(), f.name); WB.buf = null; }
+    S.unsaved = 0; save(true);
+    $('#impReport').innerHTML = `<b style="color:var(--ok)">Opened ${esc(f.name)}${rep.sheet?' ('+esc(rep.sheet)+')':''}: ${rep.rows} lines</b>${rep.unknowns?`, ${rep.unknowns} logged unknowns`:''}.` +
+      ` ${rep.rows - rep.nonItems} are items to find; ${rep.nonItems} fee/return lines are ignored.` + (rep.skuOnly+rep.noCode ? ` <span class="tag sku">${rep.skuOnly+rep.noCode} items have no UPC yet</span> — scan one and enter its SKU (or pick the line) and the barcode is learned.` : '') +
+      (rep.mappedFromLearned?` Filled ${rep.mappedFromLearned} UPC(s) from links you taught earlier.`:'') + rep.warnings.map(w=>`<p style="color:var(--warn)">⚠ ${esc(w)}</p>`).join('');
+    renderStats(); renderData(); toast('Opened ' + f.name); return true; } catch(err){ $('#impReport').innerHTML = `<b style="color:var(--bad)">Could not open ${esc(f.name)}:</b> ${esc(err.message)}`; go('data'); return false; } }
+$('#unsavedBar').onclick = () => go('data');
+async function buildXlsx(){ const base = await wbGet(); if (!base || !S.src || S.src.kind!=='xlsx') { $('#xMsg').textContent = 'Open your .xlsx first (above). For a CSV list, use Export CSV.'; return null; }
+  try { const out = await Core.writeXlsx(S, base); return out; } catch(e){ $('#xMsg').textContent = 'Could not write the workbook: ' + e.message; return null; } }
+async function afterXlsx(out){ out.commit(); await wbPut(await out.blob.arrayBuffer()); S.unsaved = 0; save(true); renderStats(); }
+$('#xSave').onclick = async () => { const out = await buildXlsx(); if (!out) return; const name = S.src.name || 'store-returns-master.xlsx';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000);
+  await afterXlsx(out); $('#xMsg').textContent = 'Saved ' + name + ' to Downloads (Android may add (1) to the name). Upload it over the old one in Drive, or use Share.'; };
+$('#xShare').onclick = async () => { const out = await buildXlsx(); if (!out) return; const file = new File([out.blob], S.src.name || 'store-returns-master.xlsx', {type:out.blob.type});
+  try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:file.name}); await afterXlsx(out); $('#xMsg').textContent = 'Shared ' + file.name + '.'; } else $('#xMsg').textContent = 'Sharing files isn\'t supported here — use Save .xlsx.'; } catch(e){ if (e && e.name!=='AbortError') $('#xMsg').textContent = 'Share failed: ' + e.message; } };
+const fname = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return `garage-returns-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`; };
+$('#expBtn').onclick = () => { const blob = new Blob([Core.exportCSV(S)], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 4000); $('#expMsg').textContent = 'Downloaded ' + a.download + '. If nothing saved, use Share or Copy.'; if (S.src && S.src.kind==='csv'){ S.unsaved=0; save(true); renderStats(); } };
+$('#shareBtn').onclick = async () => { const file = new File([Core.exportCSV(S)], fname(), {type:'text/csv'});
+  try { if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file], title:file.name}); else $('#expMsg').textContent = 'Sharing files is not supported in this browser — use Download or Copy.'; } catch(e){} };
+$('#copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(Core.exportCSV(S)); $('#expMsg').textContent = 'CSV copied — paste into a blank sheet (set UPC/SKU columns to Text first).'; } catch(e){ $('#expMsg').textContent = 'Clipboard blocked here — use Download.'; } };
+async function loadSample(){ const keep = S.rows.filter(r => !isSampleRow(r)); const tmp = Core.newState(); tmp.skuMap = S.skuMap; Core.importCSV(tmp, SAMPLE_CSV);
+  S.rows = keep.concat(tmp.rows); const groups = {}; tmp.rows.forEach(r => (groups[r['Receipt File']] = groups[r['Receipt File']] || []).push(r));
+  for (const [name, rows] of Object.entries(groups)) { if (!R.files.has(name.toLowerCase())) { const b = await makeSampleReceipt(rows); if (b) await rPut(name, b, true); } }
+  save(); renderStats(); toast('SAMPLE data loaded'); }
+$('#loadSample').onclick = loadSample;
+$('#rmSample').onclick = async () => { const sk = new Set(S.rows.filter(isSampleRow).map(r => Core.normSKU(r.SKU)).filter(Boolean));
+  S.rows = S.rows.filter(r => !isSampleRow(r)); Object.keys(S.skuMap).forEach(k => { if (sk.has(S.skuMap[k]) && !S.rows.some(r => Core.normSKU(r.SKU)===S.skuMap[k])) delete S.skuMap[k]; });
+  for (const f of [...R.files.values()]) if (f.sample) await rDel(f.name); S.actions = []; save(); renderStats(); renderReceipts(); toast('SAMPLE rows and receipts removed'); };
+$('#resetBtn').onclick = async () => { if (!(await ask('Erase ALL rows, counts, unknown log, learned UPC↔SKU links and attached receipts on this device? Export first.','Erase everything'))) return;
+  for (const f of [...R.files.values()]) await rDel(f.name); const st = S.settings; S = Core.newState(); S.settings = st; save(); renderStats(); toast('Everything erased'); go('scan'); };
+
+// ---------- boot ----------
+// ---------- installable app: service worker, install button, files shared into the app ----------
+let deferredInstall = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function renderInstall(){ const m = $('#installMsg'), b = $('#installBtn');
+  if (standalone()) { m.textContent = 'Installed — you are running the app. From Drive, Gmail or Files you can also Share an .xlsx, CSV or receipt PDF straight to "Returns".'; b.classList.add('hidden'); return; }
+  if (location.protocol === 'file:') { m.textContent = 'Opened as a plain file, so it cannot be installed and the camera is blocked. Open it from its https:// link to install.'; b.classList.add('hidden'); return; }
+  b.classList.toggle('hidden', !deferredInstall);
+  m.textContent = deferredInstall ? 'Adds a Returns icon to your home screen. Opens full screen, works offline.' : 'In Chrome: ⋮ menu → Add to Home screen → Install.'; }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; renderInstall(); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; renderInstall(); toast('Installed — look for the Returns icon'); });
+$('#installBtn').onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch(e){} deferredInstall = null; renderInstall(); };
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
+async function takeSharedFiles(){ if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
+  history.replaceState(null, '', location.pathname);
+  try { const box = await caches.open('share-inbox'); const keys = await box.keys(); let sheets = [], receipts = 0;
+    for (const k of keys){ const r = await box.match(k); const name = decodeURIComponent(r.headers.get('x-name') || k.url.split('/').pop()); const blob = await r.blob(); await box.delete(k);
+      const f = new File([blob], name, {type: blob.type}); if (/\.(xlsx|csv)$/i.test(name)) sheets.push(f); else { await rPut(name, f, false); receipts++; } }
+    if (receipts) toast(receipts + ' receipt file(s) attached');
+    if (sheets.length){ const f = sheets[sheets.length-1];
+      if (S.unsaved && S.src && !(await ask('Open ' + f.name + '? It replaces the list on this phone, and ' + S.unsaved + ' change(s) have not been saved to your spreadsheet yet.', 'Open anyway'))) return;
+      await openSpreadsheet(f); }
+  } catch(e){ toast('Could not read the shared file'); } }
+
+(async () => { const had = load(); await rInit(); if (!had) await loadSample(); renderInstall(); await takeSharedFiles(); if (!storageOK) showStoreBanner('Browser storage is unavailable — progress will NOT survive closing this tab. Export the CSV often.'); renderStats(); })();
+window.__app = { get S(){ return S; }, handleCode, R };
+}
+</script>
+</body>
+</html>
